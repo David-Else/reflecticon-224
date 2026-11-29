@@ -12,8 +12,8 @@
 //                1..2000 from a fixed seed, with a 20000-sample block (over
 //                the 16384 capacity: split inside) every 50 blocks
 //     --ftz-reference   also render the reference with flush-to-zero set, and
-//                report whether it differs (whether the plugin's clearing of
-//                a host's flush-to-zero mode is load-bearing)
+//                report whether it differs (it should not: the analog model
+//                flushes tiny values itself, analog.hpp flush_tiny)
 //     --dump FILE  write the reference (float32, A,B,C,D interleaved, frames
 //                boot_frames..) for comparison with the web build
 //                (compare_wasm.mjs)
@@ -33,7 +33,8 @@
 //   that frame. At 48 kHz the plugin adds no latency, so its output sample i
 //   is compared with the reference's frame boot_frames + i.
 // - The host calls processBlock with flush-to-zero set (ScopedNoDenormals,
-//   as many hosts do); the plugin must clear it for the machine.
+//   as many hosts do) while the reference runs without it: the output must
+//   not depend on the mode.
 // Channels: the default pair (L = A, R = C) in every scheme, and B and D
 // (set_output_pair(1, 3)) in one more run of the first scheme.
 #include "PluginProcessor.h"

@@ -28,6 +28,16 @@ namespace lexicon224x::analog {
 using Tick = uint64_t;
 constexpr double seconds_per_tick = 1e-9 / 576.0;
 
+// A value this small (1e-30, some 600 dB under the 5 V full scale) is set to exactly zero, in the
+// code rather than by the processor's flush-to-zero mode. A decaying chain otherwise passes through
+// the denormal range, which is slow on x86. Done here, the bits no longer depend on that mode
+// either: the plugin gives the same output whatever mode the host calls it in, and the same as
+// the web build (WebAssembly always keeps denormals).
+constexpr double tiny = 1e-30;
+inline double flush_tiny(double x) {
+    return std::fabs(x) < tiny ? 0.0 : x;
+}
+
 struct Modal {
     std::vector<std::complex<double>> poles;     // rad/s
     std::vector<std::complex<double>> residues;
@@ -58,7 +68,7 @@ public:
             double zr = z_[k].real(), zi = z_[k].imag();
             double re = dr * zr - di * zi + u0 * step_[base + k].real() + slope * ramp_[base + k].real();
             double im = dr * zi + di * zr + u0 * step_[base + k].imag() + slope * ramp_[base + k].imag();
-            z_[k] = {re, im};
+            z_[k] = {flush_tiny(re), flush_tiny(im)};
         }
     }
 
@@ -68,7 +78,7 @@ public:
         for (size_t k = 0; k < z_.size(); k++) {
             y += m_.residues[k].real() * z_[k].real() - m_.residues[k].imag() * z_[k].imag();
         }
-        return (y + m_.direct * u) * m_.scale;
+        return flush_tiny((y + m_.direct * u) * m_.scale);
     }
 
 private:
@@ -206,6 +216,7 @@ public:
     // Push one 48 kHz input sample; its upsampled points follow the previous
     // ones at 192 kHz. Latency: the filter's delay (taps_per_phase/2 frames).
     void push(double x) {
+        x = flush_tiny(x);   // a denormal input sample (a host's) as well
         // The history ring keeps each sample twice, so the last
         // taps_per_phase samples are contiguous: window[0] the oldest,
         // window[taps_per_phase - 1] this one.

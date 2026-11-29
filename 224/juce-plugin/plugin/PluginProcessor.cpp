@@ -8,56 +8,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#if defined(__x86_64__) || defined(_M_X64)
-#include <xmmintrin.h>
-#endif
 #include <memory>
 #include <stdexcept>
 
 namespace {
-
-// The machine's analog boards run in double precision and must see the same
-// arithmetic as the web build: denormals included. A host may call us with
-// flush-to-zero set (JUCE's ScopedNoDenormals, and many DAWs do), which would
-// change the output, so the render clears it and puts the host's mode back.
-class DenormalsOn {
-public:
-    DenormalsOn() : saved_(read()) {
-        write(saved_ & ~flush_bits);
-    }
-
-    ~DenormalsOn() {
-        write(saved_);
-    }
-
-    DenormalsOn(const DenormalsOn &) = delete;
-    DenormalsOn &operator=(const DenormalsOn &) = delete;
-
-private:
-#if defined(__aarch64__)
-    static constexpr uint64_t flush_bits = 1u << 24;    // FPCR.FZ
-    static uint64_t read() {
-        uint64_t r;
-        asm volatile("mrs %0, fpcr" : "=r"(r));
-        return r;
-    }
-    static void write(uint64_t r) {
-        asm volatile("msr fpcr, %0" : : "r"(r));
-    }
-#elif defined(__x86_64__) || defined(_M_X64)
-    static constexpr uint64_t flush_bits = 0x8040;      // MXCSR.FZ | MXCSR.DAZ
-    static uint64_t read() {
-        return _mm_getcsr();
-    }
-    static void write(uint64_t r) {
-        _mm_setcsr(unsigned(r));
-    }
-#else
-#error "DenormalsOn: unsupported architecture"
-#endif
-
-    uint64_t saved_;
-};
 
 void copy_text(char *to, size_t capacity, const std::string &text) {
     std::memset(to, 0, capacity);
@@ -812,7 +766,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     const float *in_r = buffer.getReadPointer(1);
     float *out_l = buffer.getWritePointer(0);
     float *out_r = buffer.getWritePointer(1);
-    DenormalsOn denormals;
     try {
         bridge_.process(in_l, in_r, out_l, out_r, n,
                         [this](const float *l, const float *r, float *ol, float *orr, int frames) {
