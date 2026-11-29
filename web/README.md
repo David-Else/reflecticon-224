@@ -22,7 +22,7 @@ SharedArrayBuffer). Phones need https for the microphone; the rest works over pl
 | `page/panel.mjs` | the hardware panel as SVG from the machine's `kit::PanelLayout` (mm): keys held while the pointer is down (shift-click latches), computer keys, knobs (drag up/down), switches, LEDs, 7-segment and 14-segment displays |
 | `page/app.mjs`, `index.html`, `style.css` | the page: machine tabs, ROM slots, controls built from the parameter table, the panel text, source, dry/wet, output meter |
 | `page/sounds.mjs` | synthesized test sources (drum loop, plucks, clicks, noise bursts) |
-| `tests/node_check.mjs` | the module in Node through the same API: boot, render noise, readouts, speed |
+| `tests/node_check.mjs` | the module in Node through the same API, set up as a worklet is (no `performance`, an audio clock): boot, render noise, the panel read and a key pressed, readouts, speed |
 
 How it differs from the plugin:
 - No `kit::Host`: the worklet calls the machine directly, so `set_params()` runs on the audio thread

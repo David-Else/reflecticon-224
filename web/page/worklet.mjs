@@ -7,6 +7,12 @@
 //               {type: 'readouts', readouts} | {type: 'panel', panel} (~30 a second, with a panel)
 import { Machine } from './machine.mjs';
 
+// An AudioWorkletGlobalScope has no `performance`, and the modules' clocks call performance.now()
+// (std::chrono::steady_clock: a panel's meter fall and key holds, the DN780's controller pacing).
+// Without it the module throws at the first panel read and the page stays silent. The audio clock
+// stands in: time then passes as audio is processed.
+if (typeof performance === 'undefined') globalThis.performance = { now: () => currentTime * 1000 };
+
 export function register(name, create) {
   class KitProcessor extends AudioWorkletProcessor {
     constructor(options) {
