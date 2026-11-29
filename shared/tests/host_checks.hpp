@@ -125,6 +125,40 @@ inline int run_host_checks(const kit::MachineType& t, const kit::RomSet& roms, i
         check(a != b, "and the output");
     }
     {
+        // An input sample that is not a number (a host or an upstream plugin gone wrong) counts as
+        // silence: the output is what zeros in its place give, and the machine is not left stuck.
+        auto run = [&](bool bad) {
+            Params p(t.info);
+            auto host = std::make_unique<kit::Host>(t, p.ptrs());
+            std::string err;
+            host->prepare(48000, 256);
+            host->install(t.boot(roms, "", &err));
+            const int total = 48000, nin = t.info.inputs;
+            std::vector<float> in[2], out(2 * size_t(total));
+            std::mt19937 rng(3);
+            std::normal_distribution<float> nd(0, 0.05f);
+            for (int c = 0; c < 2; c++) {
+                in[c].resize(size_t(total));
+                for (auto& x : in[c]) x = nd(rng);
+            }
+            for (int c = 0; c < nin; c++) {
+                in[c][5000] = bad ? std::numeric_limits<float>::quiet_NaN() : 0.0f;
+                in[c][9000] = bad ? std::numeric_limits<float>::infinity() : 0.0f;
+                in[c][9001] = bad ? -std::numeric_limits<float>::infinity() : 0.0f;
+            }
+            for (int at = 0; at < total; at += 256) {
+                const float* ins[2] = {in[0].data() + at, nin > 1 ? in[1].data() + at : nullptr};
+                host->process(ins, out.data() + at, out.data() + total + at, std::min(256, total - at));
+            }
+            return out;
+        };
+        const auto good = run(false), bad = run(true);
+        bool finite = true;
+        for (float x : bad) finite = finite && std::isfinite(x);
+        check(finite, "NaN and infinite input samples: the output stays finite");
+        check(good == bad, "and is what silence in their place gives, bit for bit");
+    }
+    {
         Params p1(t.info), p2(t.info);
         kit::Host *h1 = nullptr, *h2 = nullptr;
         auto a = render(t, roms, p1, 48000, 0.5, [](int) { return 300; }, &h1);

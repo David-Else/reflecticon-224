@@ -157,6 +157,9 @@ EMSCRIPTEN_KEEPALIVE float* kw_buf(int i) { return st().buf[i & 3]; }
 EMSCRIPTEN_KEEPALIVE void kw_process(int n) {
     State& s = st();
     if (!s.m || n <= 0 || n > kMaxBlock) return;
+    for (int c = 0; c < 2; c++)   // a sample that is not a number counts as silence (as kit::Host does)
+        for (int i = 0; i < n; i++)
+            if (!std::isfinite(s.buf[c][i])) s.buf[c][i] = 0.0f;
     if (kw_machine_type().info.inputs == 1)
         for (int i = 0; i < n; i++) s.buf[0][i] = 0.5f * (s.buf[0][i] + s.buf[1][i]);
     const float* in[2] = {s.buf[0], s.buf[1]};

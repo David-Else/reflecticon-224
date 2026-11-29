@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -75,6 +76,7 @@ public:
         std::lock_guard<std::mutex> g(control_);
         rate_ = host_rate;
         block_ = std::max(1, max_block);
+        for (auto& c : clean_) c.assign(size_t(block_), 0.0f);
         if (staged_) delete pending_.exchange(staged_.release());
         take_pending();                          // the audio thread is stopped: swap in here
         delete retired_.exchange(nullptr);
@@ -172,7 +174,28 @@ public:
             std::fill(out_r, out_r + n, 0.0f);
             return;
         }
-        current_->process(in, out_l, out_r, n);
+        // A sample that is not a number (a host or an upstream plugin gone wrong) would stay in a
+        // machine's filters and delay memory for good. It is rare, so look first and copy only then.
+        const int nin = type_.info.inputs == 1 ? 1 : 2;
+        bool bad = false;
+        for (int c = 0; c < nin && !bad; c++) bad = !all_finite(in[c], n);
+        if (!bad) {
+            current_->process(in, out_l, out_r, n);
+            return;
+        }
+        for (int at = 0; at < n; at += block_) {   // out may alias in: each chunk is copied before it is written
+            const int k = std::min(block_, n - at);
+            for (int c = 0; c < nin; c++)
+                for (int i = 0; i < k; i++) clean_[c][size_t(i)] = std::isfinite(in[c][at + i]) ? in[c][at + i] : 0.0f;
+            const float* ins[2] = {clean_[0].data(), clean_[nin - 1].data()};
+            current_->process(ins, out_l + at, out_r + at, k);
+        }
+    }
+    // Finite means the sum is: one pass, no branch per sample (inf - inf and anything with NaN are NaN).
+    static bool all_finite(const float* x, int n) {
+        float s = 0;
+        for (int i = 0; i < n; i++) s += x[i] * 0.0f;
+        return s == 0.0f;
     }
 
 private:
@@ -254,6 +277,7 @@ private:
     std::unique_ptr<Machine> staged_;    // installed before the rate was known
     int rate_ = 0, block_ = 512, ticks_ = 0;
     std::vector<float> scratch_, applied_;
+    std::vector<float> clean_[2];   // audio thread: a block's input with its non-finite samples zeroed
     std::atomic<long> latency_{0};
     std::atomic<uint64_t> updates_{0};
 
