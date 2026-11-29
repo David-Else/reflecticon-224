@@ -99,6 +99,10 @@ public:
     // once the firmware has taken them): the host then refreshes them every ~50 ms, not only after
     // set_params().
     virtual bool live_readouts() const { return false; }
+    // How long the machine rings on after its input stops, in seconds, in the settings it now holds
+    // (infinity: for good, e.g. a freeze). The plugin tells the host, which uses it for bounces and
+    // for when to stop processing. Negative: no figure of its own, Info::tail_seconds stands.
+    virtual double tail_seconds() const { return -1; }
     // Factory presets known once booted (e.g. read from the firmware's own table).
     virtual std::vector<Preset> presets() const { return {}; }
     // Machine state for the session beyond the parameters (e.g. battery RAM), handed back to boot.

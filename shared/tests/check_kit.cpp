@@ -74,6 +74,36 @@ int main(int argc, char** argv) {
                                                       std::to_string(std::lround(p.v[Time].load())));
     }
 
+    std::printf("   the tail\n");
+    {
+        // The machine's own tail for its settings reaches the host, follows a change, and covers the ring.
+        kit_test::Params p(t.info);
+        p.v[Time].store(3.0f);   // 80 ms
+        p.v[Feedback].store(0.5f);
+        kit::Host* hp = nullptr;
+        kit_test::render(t, roms, p, 48000, 0.2, [](int) { return 256; }, &hp);
+        std::unique_ptr<kit::Host> h(hp);
+        const double t5 = h->tail();
+        p.v[Feedback].store(0.9f);
+        h->sync();
+        const double t9 = h->tail();
+        check(t5 > 0.5 && t5 < 1.5 && t9 > 4 && t9 < 6.5,
+              "feedback 50 % then 90 % at 80 ms: tail " + std::to_string(t5) + " s then " + std::to_string(t9) + " s");
+        // a click, then silence: 60 dB down by the tail's end
+        const int n = int((t9 + 0.5) * 48000);
+        std::vector<float> in(size_t(n), 0.0f), l(size_t(n), 0.0f), r(size_t(n), 0.0f);
+        in[0] = 0.5f;
+        for (int a = 0; a < n; a += 256) {
+            const float* ins[2] = {in.data() + a, in.data() + a};
+            h->process(ins, l.data() + a, r.data() + a, std::min(256, n - a));
+        }
+        float first = 0, late = 0;
+        for (int i = 0; i < 9600; i++) first = std::max(first, std::fabs(l[size_t(i)]));              // the first 0.2 s
+        for (int i = int(t9 * 48000); i < n; i++) late = std::max(late, std::fabs(l[size_t(i)]));    // past the tail
+        check(first > 0 && late < first * 1.5e-3f, "after the tail the ring is 60 dB down (" +
+                                                         std::to_string(20 * std::log10(std::max(late, 1e-12f) / first)) + " dB)");
+    }
+
     std::printf("4. latency\n");
     for (int rate : {44100, 48000, 96000}) {
         // feedback 0 and gain 1: the output is the input, delayed by the bridge alone

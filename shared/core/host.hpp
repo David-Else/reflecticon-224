@@ -90,6 +90,9 @@ public:
         return control_machine_ != nullptr;
     }
     long latency() const { return latency_.load(); }
+    // The machine's tail in its current settings (Machine::tail_seconds), read after each change;
+    // negative when the machine gives none. Any thread.
+    double tail() const { return tail_.load(); }
     Readouts readouts() const {
         std::lock_guard<std::mutex> g(readouts_m_);
         return readouts_;
@@ -220,6 +223,7 @@ private:
     // control_ held
     void refresh() {
         if (!control_machine_) return;
+        tail_.store(control_machine_->tail_seconds());
         Readouts r = control_machine_->readouts();
         std::lock_guard<std::mutex> g(readouts_m_);
         readouts_ = std::move(r);
@@ -279,6 +283,7 @@ private:
     std::vector<float> scratch_, applied_;
     std::vector<float> clean_[2];   // audio thread: a block's input with its non-finite samples zeroed
     std::atomic<long> latency_{0};
+    std::atomic<double> tail_{-1.0};
     std::atomic<uint64_t> updates_{0};
 
     mutable std::mutex readouts_m_;

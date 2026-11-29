@@ -29,7 +29,10 @@ public:
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return type_.info.tail_seconds; }
+    double getTailLengthSeconds() const override {   // the machine's own for its settings, else the type's
+        const double t = host_ ? host_->tail() : -1.0;
+        return t >= 0 ? t : type_.info.tail_seconds;
+    }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}

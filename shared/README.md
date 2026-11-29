@@ -33,11 +33,31 @@ shared/
 2. Write a `kit::Machine` (prepare, set_params, process, latency; optionally readouts, presets,
    state) and a `kit::MachineType` (parameter table, ROM specs, boot function).
 3. `add_machine_plugin(...)` in `<name>/CMakeLists.txt`, and `add_subdirectory(<name>)` in the root `CMakeLists.txt`.
-4. A test that runs `kit_test::run_host_checks` plus the machine's own checks.
+4. A test that runs `kit_test::run_host_checks` plus the machine's own checks. With a hardware
+   panel, also `run_panel_layout_checks` and, for a key that sets a parameter, `run_panel_adopt_check`.
 
 The kit does the rest: host parameters, the worker thread that applies them, machine swaps
 without locking the audio thread, mono/stereo input, latency reporting, finding and remembering
-ROMs, saved state, and the editor.
+ROMs, saved state, and the editor. An input sample that is not a number reaches no machine: the
+host passes silence in its place.
+
+Optional parts of `kit::Machine`, each with what goes wrong if it is left out:
+- `tail_seconds()`: the ring in the current settings, for a machine whose ring varies widely.
+  Without it the host is told `Info::tail_seconds`, one figure for every setting.
+- `adopt_through_params()`: return true if panel keys only ask for a setting and the machine takes
+  it in `set_params()` (use `kit::PanelSettings` in `core/panel.hpp` for those). A machine whose
+  firmware takes the keys itself leaves it false. Wrong either way and a key changes the host's
+  parameter without the machine following, or the firmware gets its own setting typed back.
+- A panel may read `std::chrono::steady_clock` (meter fall, key holds). In the browser the worklet
+  supplies that clock from audio time (`web/page/worklet.mjs`).
+
+Every place a new machine is listed (a missed one is easy: check each):
+1. `CMakeLists.txt` (root): the header comment and `add_subdirectory(<name>)`.
+2. `.github/workflows/plugin.yml`: the header comment, `MACHINES`, the `auval` codes, the release
+   notes' table and the `<Name>` list.
+3. `README.md` (root): the machine list and both folder lines.
+4. `shared/README.md`: the first line, the build examples, the status table.
+5. `web/build.sh`, `web/page/app.mjs` (`MACHINES`) and the first line of `web/README.md`.
 
 ## Building
 
