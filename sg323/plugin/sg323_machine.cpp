@@ -98,6 +98,7 @@ public:
     }
 
     // ---- hardware panel (sg323_panel.hpp): the knobs are parameters; the keys set parameters ----
+    bool adopt_through_params() const override { return true; }   // a key's setting is taken in set_params()
     void panel_key(int id, bool down) override {
         if (v_.size() < NumParams) return;
         const auto now = std::chrono::steady_clock::now();

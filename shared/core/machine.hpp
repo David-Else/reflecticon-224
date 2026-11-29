@@ -115,6 +115,12 @@ public:
     virtual void panel_input(int /*id*/, float /*value*/) {}
     // What the panel shows now. Control thread; the Host's worker polls it ~30 times a second.
     virtual PanelState panel() const { return {}; }
+    // What PanelState::adopt means for this machine.
+    //   false  the machine already holds those settings (its firmware took the keys): the host
+    //          writes them into its parameters and does not send them back, so nothing is retyped.
+    //   true   the panel only asks for them: the machine takes a setting when it comes back
+    //          through set_params(), so the host calls set_params() once it has adopted them.
+    virtual bool adopt_through_params() const { return false; }
 
     // ---- audio thread ----
     // in: Info::inputs channel pointers (the host's channels mixed down when inputs = 1).

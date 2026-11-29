@@ -166,6 +166,28 @@ inline bool adopt(kit::Host& h, Params& p) {
     });
     return true;
 }
+// A panel key that sets a parameter must reach the machine, not only the host's parameter: press
+// `key`, adopt as the plugin does, and the parameter's value and its readout have both changed
+// with no other parameter touched. (A machine that takes panel settings through set_params() and
+// does not say so, Machine::adopt_through_params, fails here: the value moves and the machine does not.)
+inline int run_panel_adopt_check(const kit::MachineType& t, const kit::RomSet& roms, int key, int param) {
+    Params p(t.info);
+    kit::Host* hp = nullptr;
+    render(t, roms, p, 48000, 0.3, [](int) { return 256; }, &hp);
+    std::unique_ptr<kit::Host> h(hp);
+    run_audio(*h, 0.1);
+    const float v0 = p.v[size_t(param)].load();
+    const std::string r0 = h->readouts().param[size_t(param)];
+    press(*h, {key});
+    const bool adopted = adopt(*h, p);
+    run_audio(*h, 0.5);
+    const float v1 = p.v[size_t(param)].load();
+    const std::string r1 = h->readouts().param[size_t(param)];
+    const bool ok = adopted && v1 != v0 && r1 != r0;
+    std::printf("  %s a panel key reaches the machine: %s %g -> %g, readout \"%s\" -> \"%s\"\n", ok ? "ok  " : "FAIL",
+                t.info.params[size_t(param)].id.c_str(), double(v0), double(v1), r0.c_str(), r1.c_str());
+    return ok ? 0 : 1;
+}
 // The layout against the state the machine reports: sizes, ids in range, unique key ids.
 inline int run_panel_layout_checks(const kit::MachineType& t, const kit::RomSet& roms) {
     int fails = 0;

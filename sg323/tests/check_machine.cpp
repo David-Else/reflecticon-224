@@ -9,6 +9,7 @@
 //   6. what it costs (real-time factor).
 #define KIT_COUNT_ALLOCATIONS
 #include "../plugin/sg323_machine.hpp"
+#include "../plugin/sg323_panel.hpp"
 #include "../core/sg323.hpp"
 #include "../../shared/tests/host_checks.hpp"
 #include <algorithm>
@@ -167,6 +168,7 @@ int main(int argc, char** argv) {
 
     std::printf("4. host checks\n");
     fails += kit_test::run_host_checks(t, roms, Room, 6.0f, 0.0);
+    fails += kit_test::run_panel_adopt_check(t, roms, sg323plug::KeyInputMute, InputMute);
 
     std::printf("5. live changes while audio runs\n");
     {

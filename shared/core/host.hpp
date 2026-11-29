@@ -141,14 +141,19 @@ public:
         std::lock_guard<std::mutex> g(readouts_m_);
         return panel_;
     }
-    // Take settings the panel put the machine in (PanelState::adopt) into the host parameters:
-    // `write` sets them (on this thread, e.g. through the plugin's parameter objects) while the
-    // worker is held off, and what it wrote becomes the applied set, so the machine is not asked
-    // to type back what it already holds.
+    // Take settings from the panel (PanelState::adopt) into the host parameters: `write` sets them
+    // (on this thread, e.g. through the plugin's parameter objects) while the worker is held off.
+    // A machine that already holds them is not asked to type them back: what was written becomes
+    // the applied set. A machine that takes panel settings through its parameters
+    // (Machine::adopt_through_params) gets them now.
     template <class F>
     void adopt(F&& write) {
         std::lock_guard<std::mutex> g(control_);
         write();
+        if (control_machine_ && control_machine_->adopt_through_params()) {
+            apply(false);
+            return;
+        }
         for (size_t i = 0; i < scratch_.size(); i++) scratch_[i] = values_[i]->load(std::memory_order_relaxed);
         applied_ = scratch_;
     }

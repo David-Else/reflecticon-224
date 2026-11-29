@@ -10,8 +10,10 @@
 //   easy mode       the generic editor: parameters that the machine's own driver types on the same
 //                   keys, so it never reaches anything hardware mode cannot.
 //
-// When the panel is used directly, the machine reports the settings it now holds as parameter
-// values (PanelState::adopt); the host writes them into its parameters without typing them back.
+// When the panel is used directly, the machine reports the settings as parameter values
+// (PanelState::adopt) and the host writes them into its parameters. A machine whose firmware took
+// the keys already holds them, and they are not typed back; one whose keys only ask for a setting
+// gets it back through set_params() (Machine::adopt_through_params).
 //
 // Coordinates are millimetres from the panel's top-left corner (a 19" 2U face is 483 x 88.9).
 #pragma once
