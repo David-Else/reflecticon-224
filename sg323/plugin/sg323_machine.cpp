@@ -93,8 +93,7 @@ public:
         }
         levels_.post(c);
         ctl_ = c;
-        for (auto it = pending_.begin(); it != pending_.end();)   // the host has taken a panel setting
-            it = std::abs(v_[size_t(it->first)] - it->second) < 1e-4f ? pending_.erase(it) : std::next(it);
+        panel_.host_set(v_);   // a panel setting the host has taken, or overridden
     }
 
     // ---- hardware panel (sg323_panel.hpp): the knobs are parameters; the keys set parameters ----
@@ -152,11 +151,7 @@ public:
         s.leds[LedMute] = cur(InputMute) > 0.5f ? 255 : 0;   // what the keys last set, adopted or not
         s.leds[LedDry] = cur(DryOnly) > 0.5f ? 255 : 0;
         s.leds[LedClear] = cur(ReverbClear) > 0.5f ? 255 : 0;
-        if (!pending_.empty()) {
-            s.adopt.assign(NumParams, NAN);
-            for (auto& [i, x] : pending_) s.adopt[size_t(i)] = x;
-        }
-        s.adopt_serial = adopt_serial_;
+        panel_.report(s, NumParams);
         return s;
     }
 
@@ -307,18 +302,10 @@ private:
         static const uint8_t k[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
         return k[std::clamp(d, 0, 9)];
     }
-    // a setting made on the panel, offered to the host (PanelState::adopt) until it shows in v_
-    void set_from_panel(int param, float value) const {
-        pending_[param] = value;
-        adopt_serial_++;
-    }
-    // a key's setting: what the panel last set if the host has not taken it yet
-    float cur(int param) const {
-        auto it = pending_.find(param);
-        return it != pending_.end() ? it->second : v_[size_t(param)];
-    }
-    mutable std::map<int, float> pending_;
-    mutable uint32_t adopt_serial_ = 0;
+    // a setting made on the panel, offered to the host until it takes or overrides it (kit::PanelSettings)
+    void set_from_panel(int param, float value) const { panel_.ask(param, value, v_); }
+    float cur(int param) const { return panel_.cur(param, v_); }
+    mutable kit::PanelSettings panel_;   // what the keys asked for
     Clock::time_point clear_down_;
     mutable Clock::time_point clear_release_;
     mutable Clock::time_point meter_at_;

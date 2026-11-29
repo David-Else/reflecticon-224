@@ -16,7 +16,7 @@
 namespace stubplug {
 
 enum Param { Gain, Time, Feedback, Mute, NumParams };
-enum Key { KeyMute = 1 };
+enum Key { KeyMute = 1, KeyTime = 2 };   // MUTE toggles; TIME steps to the next of the four, round
 enum Led { LedMute = 0, LedClock = 1, NumLeds = 2 };
 
 // The 16-byte table a test supplies as the machine's ROM: delay times in ms, four used.

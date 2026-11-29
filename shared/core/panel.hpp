@@ -19,7 +19,11 @@
 #pragma once
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
+#include <iterator>
+#include <limits>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -190,6 +194,61 @@ private:
     std::array<Pend, 16> pend_{};
     uint64_t last_at_ = 0, events_ = 0, gap_until_ = 0;
     int last_key_ = -1;
+};
+
+// Settings a panel asks for, for a machine whose keys set parameters without holding them itself
+// (Machine::adopt_through_params: the StarGate's keys, not a firmware machine's). A key asks; the
+// panel shows what was asked at once; the host adopts it (PanelState::adopt) and sends it back
+// through set_params(), where the machine takes it. All on the control thread.
+//
+//   panel_key():   panel_.ask(Mute, panel_.cur(Mute, v_) > 0.5f ? 0 : 1, v_);
+//   set_params():  v_ = v; ...; panel_.host_set(v_);
+//   panel():       led = panel_.cur(Mute, v_) > 0.5f; ...; panel_.report(s, NumParams);
+//
+// `host` is the parameter values the machine last got in set_params().
+class PanelSettings {
+public:
+    // A key asks for `value`. Offered to the host until host_set() sees it taken or overridden.
+    void ask(int param, float value, const std::vector<float>& host) {
+        auto it = asked_.find(param);
+        if (it != asked_.end()) it->second.value = value;   // asked again before the host took the first
+        else asked_[param] = {value, host[size_t(param)]};
+        serial_++;
+    }
+    // What the panel shows for a parameter: what a key last asked for, else the host's value.
+    float cur(int param, const std::vector<float>& host) const {
+        auto it = asked_.find(param);
+        return it != asked_.end() ? it->second.value : host[size_t(param)];
+    }
+    // Every open request laid over a copy of the host's values: the settings the panel shows.
+    void overlay(std::vector<float>& values) const {
+        for (auto& [i, a] : asked_) values[size_t(i)] = a.value;
+    }
+    // The host's values have arrived. A request is done when the host holds what was asked, and
+    // dropped when the host has moved that parameter somewhere else since (automation, a preset):
+    // the host's value stands.
+    void host_set(const std::vector<float>& host) {
+        for (auto it = asked_.begin(); it != asked_.end();) {
+            const float h = host[size_t(it->first)];
+            const bool taken = std::abs(h - it->second.value) < 1e-4f, moved = std::abs(h - it->second.was) > 1e-4f;
+            it = taken || moved ? asked_.erase(it) : std::next(it);
+        }
+    }
+    // Into the panel state: the open requests as PanelState::adopt, and the serial.
+    void report(PanelState& s, size_t params) const {
+        if (!asked_.empty()) {
+            s.adopt.assign(params, std::numeric_limits<float>::quiet_NaN());
+            for (auto& [i, a] : asked_) s.adopt[size_t(i)] = a.value;
+        }
+        s.adopt_serial = serial_;
+    }
+
+private:
+    struct Asked {
+        float value = 0, was = 0;   // asked for; the host's value when first asked
+    };
+    std::map<int, Asked> asked_;
+    uint32_t serial_ = 0;
 };
 
 }  // namespace kit

@@ -54,6 +54,26 @@ int main(int argc, char** argv) {
     fails += kit_test::run_panel_layout_checks(t, roms);
     fails += kit_test::run_panel_adopt_check(t, roms, KeyMute, Mute);
 
+    {
+        // A key's setting the host has not taken yet, then the host moves that parameter itself
+        // (automation): the host's value stands, and the next key press starts from it.
+        kit_test::Params p(t.info);
+        kit::Host* hp = nullptr;
+        kit_test::render(t, roms, p, 48000, 0.2, [](int) { return 256; }, &hp);
+        std::unique_ptr<kit::Host> h(hp);
+        kit_test::press(*h, {KeyTime});              // asks for C (2), from the default B (1); not adopted
+        p.v[Time].store(3.0f);                       // the host: D
+        h->sync();
+        kit_test::run_audio(*h, 0.1);
+        auto s = h->panel();
+        check(s.adopt.size() <= size_t(Time) || std::isnan(s.adopt[Time]), "a key's setting the host overrode is no longer offered");
+        check(h->readouts().param[Time] == "80 ms", "the host's value stands: " + h->readouts().param[Time]);
+        kit_test::press(*h, {KeyTime});              // D + 1 = A (0); from the stale C it would be D
+        kit_test::adopt(*h, p);
+        check(std::lround(p.v[Time].load()) == 0, "the next press starts from the host's value: time " +
+                                                      std::to_string(std::lround(p.v[Time].load())));
+    }
+
     std::printf("4. latency\n");
     for (int rate : {44100, 48000, 96000}) {
         // feedback 0 and gain 1: the output is the input, delayed by the bridge alone
