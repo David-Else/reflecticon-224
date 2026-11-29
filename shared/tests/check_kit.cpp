@@ -1,0 +1,86 @@
+// check_kit: the kit itself, on its test machine (stub/), with no ROMs of anyone's. Runs on every
+// pull request (.github/workflows/checks.yml).
+//   check_kit                   the checks below; exit 0 = all passed
+//   check_kit --write-rom DIR   write the test machine's 16-byte delay table to DIR/stub.bin (for
+//                               web/tests/node_check.mjs stub DIR)
+//   1. ROM recognition by name; a missing ROM is refused;
+//   2. the kit's host checks: block sizes bit for bit, no allocation in process(), a parameter
+//      change reaches the readouts and the output, two instances;
+//   3. the panel: the layout against the state, and a key that sets a parameter reaches the machine;
+//   4. the latency the host reports is where an impulse comes out.
+#define KIT_COUNT_ALLOCATIONS
+#include "stub/plugin/stub_machine.hpp"
+#include "host_checks.hpp"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+
+int main(int argc, char** argv) {
+    using namespace stubplug;
+    const kit::MachineType& t = machine_type();
+    if (argc == 3 && !std::strcmp(argv[1], "--write-rom")) {
+        const auto b = rom_bytes();
+        std::ofstream f(std::string(argv[2]) + "/stub.bin", std::ios::binary);
+        f.write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size()));
+        return f.good() ? 0 : 1;
+    }
+    int fails = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        std::printf("  %s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        if (!ok) fails++;
+    };
+
+    std::printf("1. ROM recognition\n");
+    kit::RomFile file;
+    file.name = "stub.bin", file.path = "(made by the test)", file.bytes = rom_bytes();
+    const kit::RomSet roms = kit::recognise(t.info.roms, {file});
+    check(roms.complete() && !roms.slots[0].known, "a 16-byte file named stub.bin fills the slot, by name");
+    {
+        kit::RomFile other = file;
+        other.name = "other.bin";
+        check(!kit::recognise(t.info.roms, {other}).complete(), "another name does not");
+        other = file;
+        other.bytes.push_back(0);
+        check(!kit::recognise(t.info.roms, {other}).complete(), "nor another size");
+        std::string err;
+        check(!t.boot(kit::recognise(t.info.roms, {}), "", &err) && !err.empty(), "no ROM: boot refuses, with a reason");
+    }
+
+    std::printf("2. host checks\n");
+    fails += kit_test::run_host_checks(t, roms, Time, 3.0f, 0.0);
+
+    std::printf("3. the panel\n");
+    fails += kit_test::run_panel_layout_checks(t, roms);
+    fails += kit_test::run_panel_adopt_check(t, roms, KeyMute, Mute);
+
+    std::printf("4. latency\n");
+    for (int rate : {44100, 48000, 96000}) {
+        // feedback 0 and gain 1: the output is the input, delayed by the bridge alone
+        kit_test::Params p(t.info);
+        p.v[Feedback].store(0.0f);
+        p.v[Gain].store(1.0f);
+        auto host = std::make_unique<kit::Host>(t, p.ptrs());
+        std::string err;
+        host->prepare(rate, 512);
+        host->install(t.boot(roms, "", &err));
+        const int total = rate / 4, at = 1000;
+        const size_t len = size_t(total);
+        std::vector<float> in(len, 0.0f), l(len, 0.0f), r(len, 0.0f);
+        in[size_t(at)] = 0.5f;
+        for (int a = 0; a < total; a += 512) {
+            const int n = std::min(512, total - a);
+            const float* ins[2] = {in.data() + a, in.data() + a};
+            host->process(ins, l.data() + a, r.data() + a, n);
+        }
+        int pk = 0;
+        for (int i = 0; i < total; i++)
+            if (std::fabs(l[size_t(i)]) > std::fabs(l[size_t(pk)])) pk = i;
+        check(std::abs(pk - at - int(host->latency())) <= 1,
+              std::to_string(rate) + " Hz: an impulse peaks " + std::to_string(pk - at) + " samples later, latency " +
+                  std::to_string(host->latency()));
+    }
+
+    std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
+    return fails ? 1 : 0;
+}

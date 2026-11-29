@@ -1,7 +1,9 @@
 #!/bin/sh
 # Build the web page's machine modules, page/machines/<id>.js (wasm embedded), from the machines built on shared/.
 # Needs emscripten (em++ on PATH). Holds no ROM bytes: the page asks for the user's files.
-#   web/build.sh [id ...]            (default: all)
+#   web/build.sh [id ...]            (default: all the machines)
+#   web/build.sh stub                the kit's test machine (shared/tests/stub), for the pull-request checks;
+#                                    not on the page
 #   python3 -m http.server -d web/page 8323
 set -e
 cd "$(dirname "$0")"
@@ -19,10 +21,11 @@ LINK="-sMODULARIZE=1 -sEXPORT_ES6=1 -sSINGLE_FILE=1 -sENVIRONMENT=web,worker,wor
 { printf '// generated from core/patches.txt\n#pragma once\nstatic const char kPatches[] = R"DMXP('
   cat $ROOT/dmx1580/core/patches.txt; printf ')DMXP";\n'; } > $GEN/dmx1580_patches.h
 
-build() {   # id namespace [extra C sources]
+build() {   # id namespace [extra C sources]; DIR = the machine's folder (default $ROOT/<id>)
     id=$1 ns=$2; shift 2
+    dir=${DIR:-$ROOT/$id}
     printf '#include "%s"\nconst kit::MachineType& kw_machine_type() { return %s::machine_type(); }\n' \
-        "../../$ROOT/$id/plugin/${id}_machine.hpp" "$ns" > build/shim_$id.cpp
+        "../../$dir/plugin/${id}_machine.hpp" "$ns" > build/shim_$id.cpp
     objs=""
     for c in "$@"; do
         o=build/$id-$(basename "$c" .c).o
@@ -30,7 +33,7 @@ build() {   # id namespace [extra C sources]
         objs="$objs $o"
     done
     em++ $FLAGS -I$GEN $LINK -sEXPORT_NAME=create_$id kit_web.cpp build/shim_$id.cpp \
-        $ROOT/$id/plugin/${id}_machine.cpp $objs -o $OUT/$id.js
+        $dir/plugin/${id}_machine.cpp $objs -o $OUT/$id.js
     printf "// written by build.sh\nimport create from './machines/%s.js';\nimport { register } from './worklet.mjs';\nregister('kit-%s', create);\n" $id $id > page/worklet-$id.mjs
     echo "built $OUT/$id.js ($(wc -c < $OUT/$id.js | tr -d ' ') bytes)"
 }
@@ -41,3 +44,4 @@ ARGS="$*"
 [ -z "$ARGS" ] || want rmx16 && build rmx16 rmx16plug $ROOT/rmx16/core/rmx16_core.c
 [ -z "$ARGS" ] || want dmx1580 && build dmx1580 dmx1580plug
 [ -z "$ARGS" ] || want sg323 && build sg323 sg323plug
+if want stub && [ -n "$ARGS" ]; then DIR=$ROOT/shared/tests/stub build stub stubplug; fi

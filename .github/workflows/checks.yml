@@ -1,0 +1,58 @@
+# What can be checked without anyone's ROMs, on every pull request and push to main (the plugin
+# builds run only on tags, and each machine's check tool needs that machine's ROMs):
+#   - every machine's JUCE-free code and check tool compile (clang, as the Linux plugin build uses);
+#   - the kit's own check on its test machine (shared/tests/check_kit.cpp): ROM recognition, block
+#     sizes, no allocation in process(), parameters and panel keys reaching the machine, latency;
+#   - every machine's web module builds, and the test machine runs in Node set up as the page's
+#     AudioWorklet is (web/tests/node_check.mjs).
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build clang
+      - name: Build the check tools (no JUCE)
+        run: |
+          cmake -S . -B build-checks -G Ninja -DKIT_CHECKS_ONLY=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-checks --parallel "$(nproc)"
+      - name: The kit's check
+        run: ctest --test-dir build-checks --output-on-failure
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: 5.0.1
+      - name: Build every machine's web module, and the test machine's
+        run: |
+          sh web/build.sh
+          sh web/build.sh stub
+      - name: The test machine in Node, as the worklet runs it
+        run: |
+          mkdir stubrom
+          # the test machine's 16-byte delay table (shared/tests/stub: 10, 20, 40, 80 ms, then zeros)
+          printf '\012\024\050\120\000\000\000\000\000\000\000\000\000\000\000\000' > stubrom/stub.bin
+          node web/tests/node_check.mjs stub stubrom 2
