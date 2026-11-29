@@ -52,7 +52,17 @@ for (let k = 0; k < blocks; k++) {
   for (let i = 0; i < n; i++) { e += outL[i] * outL[i] + outR[i] * outR[i]; finite &&= Number.isFinite(outL[i] + outR[i]); }
 }
 const s = (wall.now() - t0) / 1000;
+// a NaN and an infinity in the input (an upstream node gone wrong) count as silence: the output
+// stays finite then and after, so the machine is not left stuck
+let sane = true;
+for (let k = 0; k < 40; k++) {
+  for (let i = 0; i < n; i++) { inL[i] = rnd(); inR[i] = inL[i]; }
+  if (k === 2) { inL[5] = NaN; inR[5] = NaN; inL[70] = Infinity; inR[71] = -Infinity; }
+  m.process(inL, inR, outL, outR, n);
+  for (let i = 0; i < n; i++) sane &&= Number.isFinite(outL[i]) && Number.isFinite(outR[i]);
+}
 check(finite && e > 1e-6, `output finite and not silent (energy ${e.toExponential(2)})`);
+check(sane, 'NaN and infinite input samples: the output stays finite');
 if (layout) check(!panelErr && panels > 0, `the panel reads and takes a key without \`performance\`${panelErr ? ': ' + panelErr : ` (${panels} reads)`}`);
 const r = m.readouts();
 check(r.param.length === m.info.params.length, `readouts for ${r.param.length} params; panel "${r.panel}"`);

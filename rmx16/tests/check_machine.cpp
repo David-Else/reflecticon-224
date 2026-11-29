@@ -108,6 +108,12 @@ int main(int argc, char** argv) {
 
     std::printf("3. host checks\n");
     fails += kit_test::run_host_checks(t, roms, 2, 2.0f, 2.0);
+    std::printf("3b. tail and session start\n");
+    // The factory programs only. Not covered by the fixed 15 s: a decay near the top of a program's
+    // range (HALL A1 from about 8, ROOM A0 from 3.5 with LF +9) never dies away here, so no number
+    // would do; whether the unit does the same is an open question (see the pull request).
+    fails += kit_test::run_tail_check(t, roms);
+    fails += kit_test::run_session_start_check(t, roms, 2, 2.0f);
 
     std::printf("4. a live change while audio runs\n");
     {

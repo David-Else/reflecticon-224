@@ -7,9 +7,12 @@
 #define KIT_COUNT_ALLOCATIONS
 #include "../../shared/tests/host_checks.hpp"
 #include "../plugin/dn780_machine.hpp"
+#include "../plugin/dn780_panel.hpp"
 #include "../core/dn780.hpp"
 #include <dirent.h>
 #include <fstream>
+#include <thread>
+#include <chrono>
 
 static std::vector<kit::RomFile> read_dir(const std::string& dir) {
     std::vector<kit::RomFile> files;
@@ -40,6 +43,12 @@ int main(int argc, char** argv) {
     std::printf("ROMs: %s\n", roms.describe(t.info.roms).c_str());
     if (!roms.complete()) return 1;
     int fails = kit_test::run_host_checks(t, roms, 6 /* decay */, 20);
+    std::printf("tail and session start\n");
+    fails += kit_test::run_tail_check(t, roms, {{"Hall, everything longest", {0, 255, 9, 5, 14, 14, 26, 11}},
+                                                 {"Plate, everything longest", {1, 255, 9, 5, 14, 14, 26, 11}},
+                                                 {"Chamber, everything longest", {2, 255, 9, 5, 14, 14, 26, 11}},
+                                                 {"Room, everything longest", {3, 255, 9, 5, 14, 14, 26, 11}}});
+    fails += kit_test::run_session_start_check(t, roms, 6, 20);
 
     // v1.5 is recognised and refused with a reason
     for (auto& f : files)
@@ -123,6 +132,42 @@ int main(int argc, char** argv) {
         bool ok = ps.size() == 26 && ps[0].name == "01 Hall 1" && ps[0].values[1] == 0x16 && ps.back().name == "33 Multitap Echo";
         std::printf("  %s 26 factory memories (20 reverbs, AL nL rE, dL At Ec), H1 predelay 16h\n", ok ? "ok  " : "FAIL");
         fails += !ok;
+    }
+    {   // a panel key through the host, as the editor sends it: PREDELAY, UP; the plugin adopts the
+        // new value and the machine shows it. The unit runs in real time from panel(), hence the waits.
+        using namespace kit_test;
+        Params p(t.info);
+        kit::Host host(t, p.ptrs());
+        std::string err;
+        host.prepare(48000, 256);
+        host.install(t.boot(roms, "", &err));
+        run_audio(host, 0.1);
+        const float v0 = p.v[1].load();
+        const std::string r0 = host.readouts().param[1];
+        auto wait = [&](int ms) {
+            for (int k = 0; k < ms / 20; k++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                host.refresh_panel();
+            }
+        };
+        for (int key : {int(dn780plug::KeyPredelay), int(dn780plug::KeyUp)}) {
+            host.panel_key(key, true);
+            host.refresh_panel();
+            wait(40);
+            host.panel_key(key, false);
+            host.refresh_panel();
+            wait(200);
+        }
+        const bool adopted = adopt(host, p);
+        host.sync();
+        run_audio(host, 0.2);
+        const float v1 = p.v[1].load();
+        const std::string r1 = host.readouts().param[1];
+        const bool ok = adopted && v1 == v0 + 1 && r1 != r0;
+        std::printf("  %s a panel key reaches the machine through the host: predelay %g -> %g, readout \"%s\" -> \"%s\"\n",
+                    ok ? "ok  " : "FAIL", double(v0), double(v1), r0.c_str(), r1.c_str());
+        fails += !ok;
+        fails += run_panel_layout_checks(t, roms);
     }
     {   // the free-running unit (the hardware panel): keys through the 8279 FIFO and interrupt
         const auto& rom = roms.bytes(0);

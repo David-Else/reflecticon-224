@@ -170,6 +170,178 @@ inline int run_host_checks(const kit::MachineType& t, const kit::RomSet& roms, i
     return fails;
 }
 
+// ---- the tail ----
+// Named settings for run_tail_check beside the factory presets (a machine's longest, say).
+struct Setting {
+    std::string name;
+    std::vector<float> values;   // plain values for the first values.size() params
+};
+// The tail the plugin reports to the host (Machine::tail_seconds, else Info::tail_seconds) covers
+// the ring: on the defaults, every factory preset and `extra`, one second of noise then silence,
+// and once the tail has passed the output stays 60 dB under its loudest block (or at the
+// machine's own idle noise or standing residue, where that is louder). A bounce or a
+// host that stops processing after the tail then cuts nothing audible. `settle`: silence run
+// first, for a machine that takes its settings in audio time. An endless tail (a freeze) is not run.
+inline int run_tail_check(const kit::MachineType& t, const kit::RomSet& roms, std::vector<Setting> extra = {},
+                          double settle = 3.0) {
+    int fails = 0;
+    std::vector<Setting> cases;
+    cases.push_back({"the defaults", {}});
+    {
+        Params p(t.info);
+        kit::Host h(t, p.ptrs());
+        std::string err;
+        h.prepare(48000, 512);
+        h.install(t.boot(roms, "", &err));
+        for (auto& pr : h.presets()) cases.push_back({pr.name, pr.values});
+    }
+    for (auto& e : extra) cases.push_back(e);
+    double worst = -1e9;
+    std::string worst_name;
+    int run = 0;
+    for (auto& c : cases) {
+        Params p(t.info);
+        for (size_t i = 0; i < c.values.size() && i < p.v.size(); i++) p.v[i].store(c.values[i]);
+        kit::Host h(t, p.ptrs());
+        std::string err;
+        h.prepare(48000, 512);
+        h.install(t.boot(roms, "", &err));
+        const int n = 512, nin = t.info.inputs;
+        const size_t len = size_t(n);
+        std::vector<float> in(len, 0.0f), ol(len), orr(len);
+        const float* ins[2] = {in.data(), nin > 1 ? in.data() : nullptr};
+        float idle = 0;   // the machine's own noise with nothing ever put in: no tail covers that
+        auto rms = [&] {
+            double el = 0, er = 0;
+            for (int i = 0; i < n; i++) el += double(ol[size_t(i)]) * ol[size_t(i)], er += double(orr[size_t(i)]) * orr[size_t(i)];
+            return float(std::sqrt(std::max(el, er) / n));
+        };
+        const int settle_blocks = int(settle * 48000 / n);
+        for (int k = 0; k < settle_blocks; k++) {
+            h.process(ins, ol.data(), orr.data(), n);
+            if (k >= settle_blocks / 2) idle = std::max(idle, rms());
+        }
+        h.sync();
+        double tail = h.tail() >= 0 ? h.tail() : t.info.tail_seconds;
+        if (const char* m = std::getenv("KIT_TAIL_MEASURE")) tail = std::atof(m);   // run this long instead, to measure a ring
+        if (!std::isfinite(tail) || tail > 120) {
+            std::printf("  --   %-28s tail %g s: endless, not run\n", c.name.c_str(), tail);
+            continue;
+        }
+        std::mt19937 rng(5);
+        std::normal_distribution<float> nd(0, 0.1f);
+        const int burst = 48000 / n, total = burst + int((tail + 2.0) * 48000 / n) + 1;
+        const long lat = h.latency();
+        std::vector<float> level;   // per block, the louder channel's RMS
+        for (int k = 0; k < total; k++) {
+            for (auto& x : in) x = k < burst ? nd(rng) : 0.0f;
+            h.process(ins, ol.data(), orr.data(), n);
+            level.push_back(rms());
+        }
+        const float ref = *std::max_element(level.begin(), level.end());
+        if (ref <= idle * 2) {
+            std::printf("  --   %-28s gives no more than its idle noise: not judged\n", c.name.c_str());
+            continue;
+        }
+        // What is left standing, neither rising nor falling over the last two seconds and 40 dB or
+        // more down, is not ring: fixed-point loops settle into a few steps of noise that never
+        // dies away (the unit's own; -85 dBFS on the RMX16 and DN780), and no tail covers that.
+        const size_t sec = size_t(48000 / n);
+        const float rest_a = *std::max_element(level.end() - long(2 * sec), level.end() - long(sec));
+        const float rest_b = *std::max_element(level.end() - long(sec), level.end());
+        const bool standing = rest_b < ref * 1e-2f && rest_a < rest_b * 1.12f && rest_b < rest_a * 1.12f;
+        const float floor = std::max({ref * 1e-3f, idle * 2, standing ? rest_b * 1.5f : 0.0f});
+        int last = -1;
+        for (int k = burst; k < total; k++)
+            if (level[size_t(k)] > floor) last = k;
+        // the ring, from the end of the burst as the host hears it (the latency is the host's to add)
+        const double ring = last < 0 ? 0.0 : (double(last + 1 - burst) * n - double(lat)) / 48000.0;
+        const bool ok = ring <= tail;
+        if (std::getenv("KIT_TAIL_VERBOSE"))
+            std::printf("       %-28s tail %.2f s, ring %.2f s; under the burst: idle %.0f dB, left standing %.0f dB\n",
+                        c.name.c_str(), tail, ring, idle > 0 ? 20 * std::log10(ref / idle) : 999.0,
+                        standing && rest_b > 0 ? 20 * std::log10(ref / rest_b) : 999.0);
+        if (!ok || ring - tail > worst) worst = ring - tail, worst_name = c.name;
+        if (!ok)
+            std::printf("  FAIL %-28s rings %.2f s past its %.2f s tail%s\n", c.name.c_str(), ring - tail, tail,
+                        ring >= tail + 1.9 ? " (and further: the run ends there)" : "");
+        fails += !ok;
+        run++;
+    }
+    std::printf("  %s the reported tail covers the ring on %d settings (closest: %s, %.2f s to spare)\n", fails ? "FAIL" : "ok  ",
+                run, worst_name.c_str(), -worst);
+    return fails;
+}
+
+// ---- the start of a session ----
+// A session opens with its settings already in place: the parameters hold their saved values
+// before the machine is installed, and audio starts at once. What the first second sounds like
+// must be the machine on those settings, not a mute or the defaults while they arrive. The same
+// noise goes through a machine just installed and through one given `settled` seconds of silence
+// first; the first 0.4 s of output (after the latency) must be within 6 dB of each other, and
+// the readouts must not change after the first block.
+inline int run_session_start_check(const kit::MachineType& t, const kit::RomSet& roms, int param, float value,
+                                   double settled = 5.0) {
+    struct Out {
+        double early = 0, late = 0, readouts_at = 0;
+    };
+    auto run = [&](double wait) {
+        Params p(t.info);
+        p.v[size_t(param)].store(value);
+        kit::Host h(t, p.ptrs());
+        std::string err;
+        h.prepare(48000, 256);
+        h.install(t.boot(roms, "", &err));
+        const int n = 256, nin = t.info.inputs;
+        const size_t len = size_t(n);
+        std::vector<float> in(len, 0.0f), ol(len), orr(len);
+        const float* ins[2] = {in.data(), nin > 1 ? in.data() : nullptr};
+        for (int k = 0; k < int(wait * 48000 / n); k++) h.process(ins, ol.data(), orr.data(), n);
+        std::mt19937 rng(9);
+        std::normal_distribution<float> nd(0, 0.1f);
+        const long lat = h.latency();
+        const int total = int(3.0 * 48000 / n);
+        std::vector<std::vector<std::string>> seen;
+        Out o;
+        for (int k = 0; k < total; k++) {
+            if (k % 8 == 0) {
+                h.refresh_readouts();
+                auto r = h.readouts();
+                r.param.push_back(r.panel);
+                r.param.push_back(r.status);
+                seen.push_back(r.param);
+            }
+            for (auto& x : in) x = nd(rng);
+            h.process(ins, ol.data(), orr.data(), n);
+            for (int i = 0; i < n; i++) {
+                const double at = (double(k) * n + i - double(lat)) / 48000.0;
+                const double e = double(ol[size_t(i)]) * ol[size_t(i)] + double(orr[size_t(i)]) * orr[size_t(i)];
+                if (at >= 0 && at < 0.4) o.early += e;
+                if (at >= 2.5 && at < 2.9) o.late += e;
+            }
+        }
+        size_t first = seen.size() - 1;
+        while (first > 0 && seen[first - 1] == seen.back()) first--;
+        o.readouts_at = double(first) * 8 * n / 48000.0;
+        return o;
+    };
+    const Out cold = run(0), warm = run(settled);
+    const double db = 10 * std::log10((cold.early + 1e-12) / (warm.early + 1e-12));
+    const double db_late = 10 * std::log10((cold.late + 1e-12) / (warm.late + 1e-12));
+    int fails = 0;
+    const bool heard = warm.early > 1e-6 * (warm.late + 1e-12);   // else these settings give nothing that early
+    const bool ok_level = !heard || std::fabs(db) < 6;
+    std::printf("  %s a session's first 0.4 s on %s = %g is %+.1f dB against the settled machine (%+.1f dB at 2.5 s)%s\n",
+                ok_level ? "ok  " : "FAIL", t.info.params[size_t(param)].id.c_str(), double(value), db, db_late,
+                heard ? "" : " (nothing is heard that early on these settings)");
+    fails += !ok_level;
+    const bool ok_read = cold.readouts_at == 0;
+    std::printf("  %s and its readouts are final from the first block%s\n", ok_read ? "ok  " : "FAIL",
+                ok_read ? "" : (" (they change until " + std::to_string(cold.readouts_at) + " s)").c_str());
+    fails += !ok_read;
+    return fails;
+}
+
 // ---- hardware panel ----
 // `seconds` of silence through the host (256-sample blocks), then fresh readouts and panel.
 inline void run_audio(kit::Host& h, double seconds) {
@@ -220,6 +392,38 @@ inline int run_panel_adopt_check(const kit::MachineType& t, const kit::RomSet& r
     const bool ok = adopted && v1 != v0 && r1 != r0;
     std::printf("  %s a panel key reaches the machine: %s %g -> %g, readout \"%s\" -> \"%s\"\n", ok ? "ok  " : "FAIL",
                 t.info.params[size_t(param)].id.c_str(), double(v0), double(v1), r0.c_str(), r1.c_str());
+    return ok ? 0 : 1;
+}
+// The host's own value wins over a key's: `key` pressed (it asks for a new `param` value), then
+// before the plugin has taken it the host moves `param` to `host_value` (automation, a preset).
+// The machine goes to the host's value and no longer offers the key's, so adopting changes nothing.
+inline int run_panel_override_check(const kit::MachineType& t, const kit::RomSet& roms, int key, int param, float host_value) {
+    Params p(t.info), q(t.info);
+    kit::Host *hp = nullptr, *hq = nullptr;
+    render(t, roms, p, 48000, 0.3, [](int) { return 256; }, &hp);
+    std::unique_ptr<kit::Host> h(hp);
+    run_audio(*h, 0.1);
+    press(*h, {key});
+    const auto offered = h->panel().adopt;
+    const bool asked = offered.size() > size_t(param) && !std::isnan(offered[size_t(param)]) && offered[size_t(param)] != host_value;
+    p.v[size_t(param)].store(host_value);
+    h->sync();
+    run_audio(*h, 0.5);
+    const auto after = h->panel().adopt;
+    const bool dropped = after.size() <= size_t(param) || std::isnan(after[size_t(param)]);
+    adopt(*h, p);
+    run_audio(*h, 0.5);
+    // the same machine set to the host's value with no key pressed: the readout to expect
+    q.v[size_t(param)].store(host_value);
+    render(t, roms, q, 48000, 0.3, [](int) { return 256; }, &hq);
+    std::unique_ptr<kit::Host> g(hq);
+    run_audio(*g, 0.6);
+    const std::string got = h->readouts().param[size_t(param)], want = g->readouts().param[size_t(param)];
+    const bool ok = asked && dropped && p.v[size_t(param)].load() == host_value && got == want;
+    std::printf("  %s the host's value wins over a key's: %s asked %g by the key, host sets %g, readout \"%s\" (want \"%s\")%s\n",
+                ok ? "ok  " : "FAIL", t.info.params[size_t(param)].id.c_str(),
+                asked ? double(offered[size_t(param)]) : double(NAN), double(host_value), got.c_str(), want.c_str(),
+                !asked ? " [the key asked for nothing]" : !dropped ? " [the key's value is still offered]" : "");
     return ok ? 0 : 1;
 }
 // The layout against the state the machine reports: sizes, ids in range, unique key ids.

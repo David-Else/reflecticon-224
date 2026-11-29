@@ -149,6 +149,11 @@ int main(int argc, char** argv) {
 
     std::printf("4. host checks\n");
     fails += kit_test::run_host_checks(t, roms, DelayA, 600.0f, 2.0);
+    std::printf("4b. tail and session start\n");
+    fails += kit_test::run_tail_check(t, roms, {{"1 s repeats, F/B gain 78 %", {1000, 1000, 1, 1, 0, 0, 78, 78}},
+                                                 {"1638 ms, F/B gain 70 %", {1638, 1638, 1, 1, 0, 0, 70, 70}},
+                                                 {"F/B gain 90 %: runs away", {250, 375, 1, 1, 0, 0, 90, 90}}});
+    fails += kit_test::run_session_start_check(t, roms, DelayA, 100.0f);
 
     std::printf("5. live changes while audio runs\n");
     {

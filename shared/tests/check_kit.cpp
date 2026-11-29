@@ -53,6 +53,9 @@ int main(int argc, char** argv) {
     std::printf("3. the panel\n");
     fails += kit_test::run_panel_layout_checks(t, roms);
     fails += kit_test::run_panel_adopt_check(t, roms, KeyMute, Mute);
+    fails += kit_test::run_panel_override_check(t, roms, KeyTime, Time, 0.0f);
+    fails += kit_test::run_tail_check(t, roms);
+    fails += kit_test::run_session_start_check(t, roms, Time, 3.0f);
 
     {
         // A key's setting the host has not taken yet, then the host moves that parameter itself

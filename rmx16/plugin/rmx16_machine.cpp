@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <memory>
 
 namespace rmx16plug {
@@ -62,10 +63,14 @@ public:
     void prepare(int host_rate, int max_block) override { engine_.prepare(host_rate, max_block); }
     long latency() const override { return engine_.latency(); }
     bool live_readouts() const override { return true; }
+    // FREEZE holds what it has for good. Every other program reports Info::tail_seconds (see "Tails"
+    // in shared/README.md for what that figure does not cover).
+    double tail_seconds() const override { return prog_ == 17 ? std::numeric_limits<double>::infinity() : -1.0; }
 
     void set_params(const std::vector<float>& v) override {
         rmx16::Target t;
         t.prog = std::clamp(int(std::lround(v[Program])), 0, 16) + 1;
+        prog_ = t.prog;
         const Prog& g = kProgs[t.prog - 1];
         t.pre = std::clamp(int(std::lround(v[Predelay])), 0, g.pre_max);
         t.dec = std::clamp(int(std::lround(v[Decay] * 10.0f)), 0, 99);
@@ -223,6 +228,7 @@ private:
     std::atomic<int> owner_{0};   // 0 free, 1 control (typing before audio), 2 audio
     std::atomic<bool> audio_started_{false};
     bool swap_on_ = false;   // control thread
+    int prog_ = 1;           // control thread: the program asked for, 1-17
     bool conv_on_ = true;
     float in_db_ = 0, out_db_ = 0;
 };

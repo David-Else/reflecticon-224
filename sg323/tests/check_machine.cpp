@@ -169,6 +169,12 @@ int main(int argc, char** argv) {
     std::printf("4. host checks\n");
     fails += kit_test::run_host_checks(t, roms, Room, 6.0f, 0.0);
     fails += kit_test::run_panel_adopt_check(t, roms, sg323plug::KeyInputMute, InputMute);
+    {
+        std::vector<kit_test::Setting> longest;   // every room on its longest decay
+        for (int room = 0; room < 8; room++) longest.push_back({"room " + std::to_string(room) + ", longest decay", {2.5f, 1, 1, 0, 1, float(room), 15, 7}});
+        fails += kit_test::run_tail_check(t, roms, longest);
+    }
+    fails += kit_test::run_session_start_check(t, roms, Room, 6.0f);
 
     std::printf("5. live changes while audio runs\n");
     {

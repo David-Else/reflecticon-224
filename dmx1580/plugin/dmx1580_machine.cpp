@@ -1,4 +1,5 @@
 #define DMX_CHIPS_IMPL
+#include <limits>
 #include "dmx1580_machine.hpp"
 #include "dmx1580_panel.hpp"
 #include "../core/engine.hpp"
@@ -43,6 +44,25 @@ public:
 
     void prepare(int host_rate, int max_block) override { engine_.prepare(host_rate, max_block); }
     long latency() const override { return engine_.latency(); }
+    // The ring in these settings: each channel's repeats come back one delay apart, down by the
+    // loop gain each time (the F/B GAIN pot's DC gain; the F/B filter only shortens it), so 60 dB
+    // takes 60 / (dB lost per repeat) delays. A loop gain of 1 or more, or a locked-in loop: for good.
+    double tail_seconds() const override {
+        if (v_.size() < NumParams) return -1;
+        if (v_[LockIn] > 0.5f) return std::numeric_limits<double>::infinity();
+        double longest = 0;
+        for (int c = 0; c < 2; c++) {
+            const double d = std::max(1.0, double(v_[DelayA + c])) / 1000.0;
+            const double g = dmx::Machine::fb_gain_law(double(v_[FbGainA + c]) * 0.01);
+            if (g >= 0.999) return std::numeric_limits<double>::infinity();
+            longest = std::max(longest, g <= 1e-3 ? d : d * (1.0 + 60.0 / (-20.0 * std::log10(g))));
+        }
+        // Plus the analog stages' settling: with them off the ring is the delay alone; with them on a
+        // burst leaves 0.1-0.95 s more (measured), from the coupling high-passes (input C14 2u2 / R29
+        // 100K, 0.72 Hz; sampler C2/C3, 5.30 Hz; output 23.5 uF). The 1 s is a margin over that
+        // measurement, not a figure derived from those parts.
+        return longest + 1.0;
+    }
     bool live_readouts() const override { return true; }
 
     void set_params(const std::vector<float>& v) override {

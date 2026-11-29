@@ -42,8 +42,8 @@ ROMs, saved state, and the editor. An input sample that is not a number reaches 
 host passes silence in its place.
 
 Optional parts of `kit::Machine`, each with what goes wrong if it is left out:
-- `tail_seconds()`: the ring in the current settings, for a machine whose ring varies widely.
-  Without it the host is told `Info::tail_seconds`, one figure for every setting.
+- `tail_seconds()`: the ring in the current settings, where it follows from the unit itself (see
+  "Tails" below). Without it the host is told `Info::tail_seconds`, one figure for every setting.
 - `adopt_through_params()`: return true if panel keys only ask for a setting and the machine takes
   it in `set_params()` (use `kit::PanelSettings` in `core/panel.hpp` for those). A machine whose
   firmware takes the keys itself leaves it false. Wrong either way and a key changes the host's
@@ -107,3 +107,36 @@ Machines set by typing keys (the RMX16 and the DMX 15-80) return `live_readouts(
 host then refreshes their readouts every ~50 ms, since the display changes only once the
 firmware has taken the keys. Such a machine types its settings on the control thread before
 audio starts (so a session's first block hears them), and on the audio thread after.
+
+## Tails
+
+The tail is the one figure a plugin gives the host for how long it sounds after the input stops.
+The units have no such figure. It matters for offline work (a bounce, a freeze, render in place)
+and for hosts that stop running a plugin on a silent track; during playback it does nothing, and
+many hosts let the user set the bounce tail anyway. So the rule here (decided 2026-11-29) is to
+keep it simple and not to fit numbers:
+
+- **A fixed, generous figure per machine** (`Info::tail_seconds`).
+- **Computed only where the unit's own design gives it.** The DMX 15-80's repeats: delay and the
+  F/B GAIN pot's loop gain from the schematic.
+- **Endless only where the unit is holding:** a freeze (QRS FREEZE, RMX16 FREEZE), a locked-in
+  loop or a feedback loop gain of 1 or more (DMX 15-80).
+- **"Rung out" means 60 dB under the loudest block, not digital silence.** The RMX16 and DN780
+  never return to silence once they have had a signal: their fixed-point loops settle into a steady
+  noise near -85 dBFS (silent before the first input). The StarGate's input hiss is modelled, so it
+  is never silent. `run_tail_check` does not count either as ring.
+
+What the fixed figures do not cover, and what is not known:
+
+| Machine | Tail | Not covered / open |
+|---|---|---|
+| RMX16 | 15 s; FREEZE endless | A decay near the top of a program's range rings for minutes. This is the firmware: it scales one loop coefficient with the decay number and stops at 63/64 (HALL A1: 36, 44, 52, 60, 63 of 64 at decay 4, 5, 7, 8, 9 and up; ROOM A0: 20, 60, 63 at 1.0, 3.0, 3.5 and up; LF +9 raises it too), and AMBIENCE at 9.9 is 64/64, the manual's unity. The factory programs ring 5.5 s at most. A per-setting tail would need each program's decay coefficient read from the live microcode. |
+| DMX 15-80 | delays and F/B gains, plus 1 s | The 1 s is a margin over a measurement, not derived: the analog stages leave 0.1-0.95 s after a burst (with them off the ring is the delay alone), from the coupling high-passes (input 0.72 Hz, sampler 5.30 Hz, output 23.5 uF). |
+| QRS | 60 s; FREEZE endless | The factory programs ring 46 s at most (Large dome). REVERB TIME goes to 100 s in the largest room, which 60 s does not cover. Open: the rooms ring up to about 27 % longer than their REVERB TIME labels, with a slower second slope in the large rooms. The ROM's gain table is built for the labelled times (20 steps per decade), so the cause is not known; the project's notes have the real-unit clips matching the model's decays, which suggests the unit does it too. |
+| DN780 | 20 s | Every program on its longest settings rings 18.2 s at most. |
+| StarGate 323 | 10 s | Every room on its longest decay rings 7.8 s at most. |
+| SST-282 | 10 s | Full feedback with the longest echo rings 8.5 s. |
+
+An alternative considered and not built: each machine timing its own ring on an impulse whenever a
+setting changes. Exact, but it needs CPU on every change and threading in the kit, for a figure
+hosts barely use.
