@@ -16,7 +16,7 @@ shared/
            mailbox, ROM recognition (SHA-256 / file name)
   juce/    kit::Processor and kit::Editor (generic, built from the machine's parameter table),
            kit.cmake (add_machine_plugin), ad-hoc signing, the editor-shot tool
-  tests/   host_checks.hpp: checks every machine must pass
+  tests/   host_checks.hpp: checks every machine must pass (run_standard_checks)
            check_kit.cpp + stub/: the kit's own check on a test machine that needs no ROMs
 <name>/                  one folder per machine, at the repository root
   CMakeLists.txt         the plugin and the check tool
@@ -33,8 +33,12 @@ shared/
 2. Write a `kit::Machine` (prepare, set_params, process, latency; optionally readouts, presets,
    state) and a `kit::MachineType` (parameter table, ROM specs, boot function).
 3. `add_machine_plugin(...)` in `<name>/CMakeLists.txt`, and `add_subdirectory(<name>)` in the root `CMakeLists.txt`.
-4. A test that runs `kit_test::run_host_checks` plus the machine's own checks. With a hardware
-   panel, also `run_panel_layout_checks` and, for a key that sets a parameter, `run_panel_adopt_check`.
+4. A test, `tests/check_machine.cpp`, that loads the ROMs (`kit_test::load_roms`), calls
+   `kit_test::run_standard_checks(type, roms, spec)` and then runs the machine's own checks. The
+   `kit_test::Spec` gives what only the machine knows: a parameter to change, its longest settings
+   for the tail, a panel key and what it sets, a dry setting for the latency. A check the machine
+   cannot take is skipped by name with the reason (`spec.skip["latency"] = "..."`), which is printed;
+   one left without either fails. So every check reaches every machine, including ones added later.
 
 The kit does the rest: host parameters, the worker thread that applies them, machine swaps
 without locking the audio thread, mono/stereo input, latency reporting, finding and remembering

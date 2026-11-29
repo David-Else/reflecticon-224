@@ -78,6 +78,7 @@ public:
     long latency() const override { return engine_.latency(); }
 
     void set_params(const std::vector<float>& v) override {
+        offer_.host_set(v);
         if (v.size() > InputLevel)   // a linear pot: 5 = 0 dB
             gain_.store(std::max(0.0f, v[InputLevel]) / 5.0f, std::memory_order_relaxed);
         int pi = std::clamp(int(std::lround(v[Program])), 0, kNumPrograms - 1);
@@ -227,6 +228,7 @@ public:
         for (int k = 0; k < NumMeterLeds; k++) o.leds[size_t(LedMeter0 + k)] = meter_db_ >= -3.0f * float(k) ? 255 : 0;
         o.adopt = adopt_;
         o.adopt_serial = adopt_serial_;
+        offer_.report(o);   // withdrawn if the host has moved what the keys set
         return o;
     }
 
@@ -341,6 +343,7 @@ private:
     mutable Clock::time_point last_pump_, meter_at_;
     mutable float meter_db_ = -120.0f;
     mutable std::vector<float> adopt_;
+    mutable kit::FirmwareOffer offer_;   // what the keys set, offered to the host until it moves them itself
     mutable uint32_t adopt_serial_ = 0;
     // shared with the audio thread
     std::atomic<float> gain_{1.0f};

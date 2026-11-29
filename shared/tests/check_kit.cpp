@@ -4,10 +4,9 @@
 //   check_kit --write-rom DIR   write the test machine's 16-byte delay table to DIR/stub.bin (for
 //                               web/tests/node_check.mjs stub DIR)
 //   1. ROM recognition by name; a missing ROM is refused;
-//   2. the kit's host checks: block sizes bit for bit, no allocation in process(), a parameter
-//      change reaches the readouts and the output, two instances;
-//   3. the panel: the layout against the state, and a key that sets a parameter reaches the machine;
-//   4. the latency the host reports is where an impulse comes out.
+//   2. the kit's checks every machine runs (host_checks.hpp run_standard_checks), on the test machine;
+//   3. what only the test machine shows: a key's setting the host overrode, and its own tail following
+//      a change.
 #define KIT_COUNT_ALLOCATIONS
 #include "stub/plugin/stub_machine.hpp"
 #include "host_checks.hpp"
@@ -47,16 +46,17 @@ int main(int argc, char** argv) {
         check(!t.boot(kit::recognise(t.info.roms, {}), "", &err) && !err.empty(), "no ROM: boot refuses, with a reason");
     }
 
-    std::printf("2. host checks\n");
-    fails += kit_test::run_host_checks(t, roms, Time, 3.0f, 0.0);
+    std::printf("2. the kit's checks\n");
+    {
+        kit_test::Spec spec;
+        spec.change_param = Time, spec.change_to = 3.0f;
+        spec.panel_key = {{KeyMute}, Mute};
+        spec.panel_override = {{KeyTime}, Time, 0.0f};
+        spec.dry = std::vector<float>{1.0f, 1.0f, 0.0f, 0.0f};   // gain 1, feedback 0: the input, delayed by the bridge alone
+        fails += kit_test::run_standard_checks(t, roms, spec);
+    }
 
-    std::printf("3. the panel\n");
-    fails += kit_test::run_panel_layout_checks(t, roms);
-    fails += kit_test::run_panel_adopt_check(t, roms, KeyMute, Mute);
-    fails += kit_test::run_panel_override_check(t, roms, KeyTime, Time, 0.0f);
-    fails += kit_test::run_tail_check(t, roms);
-    fails += kit_test::run_session_start_check(t, roms, Time, 3.0f);
-
+    std::printf("3. the test machine's own\n");
     {
         // A key's setting the host has not taken yet, then the host moves that parameter itself
         // (automation): the host's value stands, and the next key press starts from it.
@@ -105,33 +105,6 @@ int main(int argc, char** argv) {
         for (int i = int(t9 * 48000); i < n; i++) late = std::max(late, std::fabs(l[size_t(i)]));    // past the tail
         check(first > 0 && late < first * 1.5e-3f, "after the tail the ring is 60 dB down (" +
                                                          std::to_string(20 * std::log10(std::max(late, 1e-12f) / first)) + " dB)");
-    }
-
-    std::printf("4. latency\n");
-    for (int rate : {44100, 48000, 96000}) {
-        // feedback 0 and gain 1: the output is the input, delayed by the bridge alone
-        kit_test::Params p(t.info);
-        p.v[Feedback].store(0.0f);
-        p.v[Gain].store(1.0f);
-        auto host = std::make_unique<kit::Host>(t, p.ptrs());
-        std::string err;
-        host->prepare(rate, 512);
-        host->install(t.boot(roms, "", &err));
-        const int total = rate / 4, at = 1000;
-        const size_t len = size_t(total);
-        std::vector<float> in(len, 0.0f), l(len, 0.0f), r(len, 0.0f);
-        in[size_t(at)] = 0.5f;
-        for (int a = 0; a < total; a += 512) {
-            const int n = std::min(512, total - a);
-            const float* ins[2] = {in.data() + a, in.data() + a};
-            host->process(ins, l.data() + a, r.data() + a, n);
-        }
-        int pk = 0;
-        for (int i = 0; i < total; i++)
-            if (std::fabs(l[size_t(i)]) > std::fabs(l[size_t(pk)])) pk = i;
-        check(std::abs(pk - at - int(host->latency())) <= 1,
-              std::to_string(rate) + " Hz: an impulse peaks " + std::to_string(pk - at) + " samples later, latency " +
-                  std::to_string(host->latency()));
     }
 
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);

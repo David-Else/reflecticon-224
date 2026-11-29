@@ -2,31 +2,16 @@
 //   1. the core through its C API: program 1, an impulse at 3.0 s, 4 s of DAC A/B written to RAW_OUT
 //      as int16 pairs (compare with the RMX16 project's `rmx16 firmware 4 --impulse 3.0 --wav-out`);
 //   2. typed settings on all 17 programs read back from the firmware's display;
-//   3. the kit's host checks (block sizes, no allocation, a change reaches the machine, instances);
+//   3. the kit's checks every machine runs (shared/tests/host_checks.hpp run_standard_checks);
 //   4. a live change while audio runs: how long until the display shows it;
-//   5. the hardware panel: layout against state, raw keys (PROGRAM 5 #), adopting what they set,
-//      a held nudge key, easy mode after the panel, SAVE/RECALL and the battery RAM across a reboot;
-//   6. what it costs (real-time factor).
+//   5. the hardware panel: raw keys (PROGRAM 5 #), adopting what they set, a held nudge key, easy
+//      mode after the panel, SAVE/RECALL and the battery RAM across a reboot, the power switch.
 #define KIT_COUNT_ALLOCATIONS
 #include "../plugin/rmx16_machine.hpp"
 #include "../core/rmx16_core.h"
 #include "../../shared/tests/host_checks.hpp"
-#include <chrono>
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
-#include <iterator>
-
-static kit::RomSet load_roms(const kit::MachineType& t, const std::string& dir) {
-    std::vector<kit::RomFile> files;
-    for (auto& e : std::filesystem::directory_iterator(dir)) {
-        if (!e.is_regular_file() || !kit::any_size_fits(t.info.roms, size_t(e.file_size()))) continue;
-        std::ifstream f(e.path(), std::ios::binary);
-        files.push_back({e.path().filename().string(), e.path().string(),
-                         std::vector<uint8_t>(std::istreambuf_iterator<char>(f), {})});
-    }
-    return kit::recognise(t.info.roms, files);
-}
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -34,7 +19,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     const auto& t = rmx16plug::machine_type();
-    auto roms = load_roms(t, argv[1]);
+    auto roms = kit_test::load_roms(t, argv[1]);
     std::printf("ROMs: %s\n", roms.describe(t.info.roms).c_str());
     if (!roms.complete()) return 2;
     int fails = 0;
@@ -106,14 +91,20 @@ int main(int argc, char** argv) {
         check(m->presets().size() == 17, "17 factory presets");
     }
 
-    std::printf("3. host checks\n");
-    fails += kit_test::run_host_checks(t, roms, 2, 2.0f, 2.0);
-    std::printf("3b. tail and session start\n");
-    // The factory programs only. Not covered by the fixed 15 s: a decay near the top of a program's
-    // range (HALL A1 from about 8, ROOM A0 from 3.5 with LF +9) never dies away here, so no number
-    // would do; whether the unit does the same is an open question (see the pull request).
-    fails += kit_test::run_tail_check(t, roms);
-    fails += kit_test::run_session_start_check(t, roms, 2, 2.0f);
+    std::printf("3. the kit's checks\n");
+    {
+        kit_test::Spec spec;
+        spec.change_param = 2, spec.change_to = 2.0f, spec.settle_seconds = 2.0;   // decay 4.0 -> 2.0, typed on its keys
+        // The tail on the factory programs only, no extra settings. Not covered by the fixed 15 s: a
+        // decay near the top of a program's range (HALL A1 from about 8, ROOM A0 from 3.5 with LF +9)
+        // never dies away here, so no number would do; whether the unit does the same is an open
+        // question (see the pull request).
+        spec.panel_key = {{2, 112, 124}, 0, 1.5};                  // PROGRAM 5 #: program ROOM A0
+        spec.panel_override = {{2, 112, 124}, 0, 2.0f, 1.5};       // and the host sets HALL B3 first
+        spec.skip["latency"] = "no dry path inside the unit: even DELAY at 0 ms goes through its converters and "
+                               "processing (the kit's Mix control adds dry, delayed by the same latency)";
+        fails += kit_test::run_standard_checks(t, roms, spec);
+    }
 
     std::printf("4. a live change while audio runs\n");
     {
@@ -145,7 +136,6 @@ int main(int argc, char** argv) {
     }
 
     std::printf("5. the hardware panel\n");
-    fails += kit_test::run_panel_layout_checks(t, roms);
     {
         using namespace kit_test;
         Params p(t.info);
@@ -214,15 +204,6 @@ int main(int argc, char** argv) {
         h2.panel_input(3, 1.0f);
         run_audio(h2, 3.5);
         check(h2.panel().leds[10] && !h2.readouts().panel.empty(), "power on: boots again [" + h2.readouts().panel + "]");
-    }
-
-    std::printf("6. cost: 20 s of audio at 48 kHz in 512-sample blocks\n");
-    {
-        kit_test::Params p(t.info);
-        auto t0 = std::chrono::steady_clock::now();
-        kit_test::render(t, roms, p, 48000, 20.0, [](int) { return 512; });
-        double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        std::printf("  %.2f s of CPU on one thread: %.0fx real time (includes boot and the first settings)\n", s, 20.0 / s);
     }
 
     std::printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);

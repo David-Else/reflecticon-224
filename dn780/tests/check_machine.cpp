@@ -1,6 +1,6 @@
 // check_machine ROM_DIR: the DN780 machine on the kit (needs the user's v2.2 EPROM image; nothing
 // in this repository holds it).
-//   - the kit's generic host checks (block sizes, allocation, parameter changes, instances);
+//   - the kit's checks every machine runs (shared/tests/host_checks.hpp run_standard_checks);
 //   - the readouts against the seven video settings, read from the firmware's own 8279 display
 //     (the dn780 project's notes/2026-11-10-0244 §4);
 //   - the factory presets from the firmware's table.
@@ -9,24 +9,9 @@
 #include "../plugin/dn780_machine.hpp"
 #include "../plugin/dn780_panel.hpp"
 #include "../core/dn780.hpp"
-#include <dirent.h>
 #include <fstream>
 #include <thread>
 #include <chrono>
-
-static std::vector<kit::RomFile> read_dir(const std::string& dir) {
-    std::vector<kit::RomFile> files;
-    if (DIR* d = opendir(dir.c_str())) {
-        while (dirent* e = readdir(d)) {
-            std::string n = e->d_name, path = dir + "/" + n;
-            std::ifstream f(path, std::ios::binary);
-            std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), {});
-            if (b.size() == 0x4000 || b.size() == 0x8000) files.push_back({n, path, b});
-        }
-        closedir(d);
-    }
-    return files;
-}
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -34,7 +19,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     const auto& t = dn780plug::machine_type();
-    auto files = read_dir(argv[1]);
+    auto files = kit_test::read_rom_files(t, argv[1]);
     // pick the v2.2 image when both are in the folder
     std::vector<kit::RomFile> v22;
     for (auto& f : files)
@@ -42,13 +27,21 @@ int main(int argc, char** argv) {
     auto roms = kit::recognise(t.info.roms, v22);
     std::printf("ROMs: %s\n", roms.describe(t.info.roms).c_str());
     if (!roms.complete()) return 1;
-    int fails = kit_test::run_host_checks(t, roms, 6 /* decay */, 20);
-    std::printf("tail and session start\n");
-    fails += kit_test::run_tail_check(t, roms, {{"Hall, everything longest", {0, 255, 9, 5, 14, 14, 26, 11}},
-                                                 {"Plate, everything longest", {1, 255, 9, 5, 14, 14, 26, 11}},
-                                                 {"Chamber, everything longest", {2, 255, 9, 5, 14, 14, 26, 11}},
-                                                 {"Room, everything longest", {3, 255, 9, 5, 14, 14, 26, 11}}});
-    fails += kit_test::run_session_start_check(t, roms, 6, 20);
+    int fails = 0;
+    {
+        kit_test::Spec spec;
+        spec.change_param = 6, spec.change_to = 20;   // decay
+        spec.tail_settings = {{"Hall, everything longest", {0, 255, 9, 5, 14, 14, 26, 11}},
+                              {"Plate, everything longest", {1, 255, 9, 5, 14, 14, 26, 11}},
+                              {"Chamber, everything longest", {2, 255, 9, 5, 14, 14, 26, 11}},
+                              {"Room, everything longest", {3, 255, 9, 5, 14, 14, 26, 11}}};
+        spec.skip["latency"] = "no dry path inside the unit (the kit's Mix control adds dry, delayed by the same latency)";
+        spec.skip["panel key"] = "the unit's panel runs on wall-clock time, not audio time: the key check below "
+                                 "(PREDELAY, UP through the host) covers it";
+        spec.skip["panel override"] = "the unit's panel runs on wall-clock time, not audio time: the override check "
+                                      "below covers it";
+        fails += kit_test::run_standard_checks(t, roms, spec);
+    }
 
     // v1.5 is recognised and refused with a reason
     for (auto& f : files)
@@ -167,7 +160,31 @@ int main(int argc, char** argv) {
         std::printf("  %s a panel key reaches the machine through the host: predelay %g -> %g, readout \"%s\" -> \"%s\"\n",
                     ok ? "ok  " : "FAIL", double(v0), double(v1), r0.c_str(), r1.c_str());
         fails += !ok;
-        fails += run_panel_layout_checks(t, roms);
+
+        // The host's value wins: PREDELAY, UP again, then the host moves predelay itself before the
+        // plugin takes the key's setting. The offer is withdrawn, so adopting changes nothing.
+        for (int key : {int(dn780plug::KeyPredelay), int(dn780plug::KeyUp)}) {
+            host.panel_key(key, true);
+            host.refresh_panel();
+            wait(40);
+            host.panel_key(key, false);
+            host.refresh_panel();
+            wait(200);
+        }
+        const auto offered = host.panel().adopt;
+        const float asked = offered.size() > 1 ? offered[1] : NAN;
+        const float moved_to = v1 + 10;
+        p.v[1].store(moved_to);
+        host.sync();
+        run_audio(host, 0.2);
+        wait(200);
+        adopt(host, p);
+        host.sync();
+        run_audio(host, 0.2);
+        const bool ok2 = asked == v1 + 1 && p.v[1].load() == moved_to;
+        std::printf("  %s the host's value wins over a key's: the key asked predelay %g, the host set %g, it holds %g\n",
+                    ok2 ? "ok  " : "FAIL", double(asked), double(moved_to), double(p.v[1].load()));
+        fails += !ok2;
     }
     {   // the free-running unit (the hardware panel): keys through the 8279 FIFO and interrupt
         const auto& rom = roms.bytes(0);

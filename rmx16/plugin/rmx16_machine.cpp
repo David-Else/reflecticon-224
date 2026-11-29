@@ -68,6 +68,7 @@ public:
     double tail_seconds() const override { return prog_ == 17 ? std::numeric_limits<double>::infinity() : -1.0; }
 
     void set_params(const std::vector<float>& v) override {
+        offer_.host_set(v);
         rmx16::Target t;
         t.prog = std::clamp(int(std::lround(v[Program])), 0, 16) + 1;
         prog_ = t.prog;
@@ -197,6 +198,7 @@ public:
             }
             s.adopt_serial = p.adopt_serial;
         }
+        offer_.report(s);   // withdrawn if the host has moved what the keys set
         return s;
     }
 
@@ -231,6 +233,7 @@ private:
     int prog_ = 1;           // control thread: the program asked for, 1-17
     bool conv_on_ = true;
     float in_db_ = 0, out_db_ = 0;
+    mutable kit::FirmwareOffer offer_;   // control thread: what the keys set, offered to the host
 };
 
 std::unique_ptr<kit::Machine> boot(const kit::RomSet& roms, const std::string& state, std::string* err) {

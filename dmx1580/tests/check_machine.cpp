@@ -4,32 +4,17 @@
 //      the same boot, the same noise);
 //   2. typed settings read back from the display (delay and pitch per channel, clamps, options);
 //   3. the delay heard: an impulse comes back after the typed delay;
-//   4. the kit's host checks (block sizes, no allocation, a change reaches the machine, instances);
+//   4. the kit's checks every machine runs (shared/tests/host_checks.hpp run_standard_checks);
 //   5. live changes while audio runs: delay, pitch, and a machine option (a new machine swapped in);
-//   6. the hardware panel: layout against state, raw keys (A 300 #, B C 1.500 #), adopting what
-//      they set, a held nudge key, easy mode after the panel, the h/room LEDs on a loud input;
-//   7. what it costs (real-time factor).
+//   6. the hardware panel: raw keys (A 300 #, B C 1.500 #), adopting what they set, a held nudge
+//      key, easy mode after the panel, the h/room LEDs on a loud input.
 #define KIT_COUNT_ALLOCATIONS
 #include "../plugin/dmx1580_machine.hpp"
 #include "../core/engine.hpp"
 #include "dmx1580_patches.h"
 #include "../../shared/tests/host_checks.hpp"
-#include <chrono>
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
-#include <iterator>
-
-static kit::RomSet load_roms(const kit::MachineType& t, const std::string& dir) {
-    std::vector<kit::RomFile> files;
-    for (auto& e : std::filesystem::directory_iterator(dir)) {
-        if (!e.is_regular_file() || !kit::any_size_fits(t.info.roms, size_t(e.file_size()))) continue;
-        std::ifstream f(e.path(), std::ios::binary);
-        files.push_back({e.path().filename().string(), e.path().string(),
-                         std::vector<uint8_t>(std::istreambuf_iterator<char>(f), {})});
-    }
-    return kit::recognise(t.info.roms, files);
-}
 
 // the noise both sides of the comparison use: an LCG, 0.2 full scale
 static float lcg_noise(uint32_t& s) {
@@ -43,7 +28,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     const auto& t = dmx1580plug::machine_type();
-    auto roms = load_roms(t, argv[1]);
+    auto roms = kit_test::load_roms(t, argv[1]);
     std::printf("ROMs: %s\n", roms.describe(t.info.roms).c_str());
     if (!roms.complete()) return 2;
     int fails = 0;
@@ -147,13 +132,20 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::printf("4. host checks\n");
-    fails += kit_test::run_host_checks(t, roms, DelayA, 600.0f, 2.0);
-    std::printf("4b. tail and session start\n");
-    fails += kit_test::run_tail_check(t, roms, {{"1 s repeats, F/B gain 78 %", {1000, 1000, 1, 1, 0, 0, 78, 78}},
-                                                 {"1638 ms, F/B gain 70 %", {1638, 1638, 1, 1, 0, 0, 70, 70}},
-                                                 {"F/B gain 90 %: runs away", {250, 375, 1, 1, 0, 0, 90, 90}}});
-    fails += kit_test::run_session_start_check(t, roms, DelayA, 100.0f);
+    std::printf("4. the kit's checks\n");
+    {
+        kit_test::Spec spec;
+        spec.change_param = DelayA, spec.change_to = 600.0f, spec.settle_seconds = 2.0;   // typed on its keypad
+        spec.session_param = DelayA, spec.session_value = 100.0f;
+        spec.tail_settings = {{"1 s repeats, F/B gain 78 %", {1000, 1000, 1, 1, 0, 0, 78, 78}},
+                              {"1638 ms, F/B gain 70 %", {1638, 1638, 1, 1, 0, 0, 70, 70}},
+                              {"F/B gain 90 %: runs away", {250, 375, 1, 1, 0, 0, 90, 90}}};
+        spec.panel_key = {{0xA, 3, 0, 0, 0xD}, DelayA, 1.0};             // A 3 0 0 #
+        spec.panel_override = {{0xA, 3, 0, 0, 0xD}, DelayA, 500.0f, 1.0};   // and the host sets 500 first
+        spec.skip["latency"] = "0 ms on the display still goes through the unit's samplers and memory, 5 samples at its "
+                               "40 kHz (0.125 ms) of its own; check 3 above times the typed delays to 1 ms";
+        fails += kit_test::run_standard_checks(t, roms, spec);
+    }
 
     std::printf("5. live changes while audio runs\n");
     {
@@ -191,7 +183,6 @@ int main(int argc, char** argv) {
     }
 
     std::printf("6. the hardware panel\n");
-    fails += kit_test::run_panel_layout_checks(t, roms);
     {
         using namespace kit_test;
         Params p(t.info);
@@ -239,15 +230,6 @@ int main(int argc, char** argv) {
         host->refresh_panel();
         ps = host->panel();
         check(ps.leds[7] && ps.leds[8] && ps.leds[9], "a loud input: ch.a 6/12/18 dB LEDs lit");
-    }
-
-    std::printf("7. cost: 20 s of audio at 48 kHz in 512-sample blocks\n");
-    {
-        kit_test::Params p(t.info);
-        auto t0 = std::chrono::steady_clock::now();
-        kit_test::render(t, roms, p, 48000, 20.0, [](int) { return 512; });
-        double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        std::printf("  %.2f s of CPU on one thread: %.1fx real time (includes boot and the first settings)\n", s, 20.0 / s);
     }
 
     std::printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);

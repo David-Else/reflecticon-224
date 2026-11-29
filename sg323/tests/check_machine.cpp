@@ -4,32 +4,17 @@
 //      cpp/build/run on the same file);
 //   2. readouts for the defaults and a few settings;
 //   3. an impulse through the host: predelay heard, decay 0 vs 5, direct only;
-//   4. the kit's host checks (block sizes, no allocation, a change reaches the machine, instances);
-//   5. a live change while audio runs (room, HF EQ);
-//   6. what it costs (real-time factor).
+//   4. the kit's checks every machine runs (shared/tests/host_checks.hpp run_standard_checks);
+//   5. a live change while audio runs (room, HF EQ).
 #define KIT_COUNT_ALLOCATIONS
 #include "../plugin/sg323_machine.hpp"
 #include "../plugin/sg323_panel.hpp"
 #include "../core/sg323.hpp"
 #include "../../shared/tests/host_checks.hpp"
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
-#include <iterator>
-
-static kit::RomSet load_roms(const kit::MachineType& t, const std::string& dir) {
-    std::vector<kit::RomFile> files;
-    for (auto& e : std::filesystem::directory_iterator(dir)) {
-        if (!e.is_regular_file() || !kit::any_size_fits(t.info.roms, size_t(e.file_size()))) continue;
-        std::ifstream f(e.path(), std::ios::binary);
-        files.push_back({e.path().filename().string(), e.path().string(),
-                         std::vector<uint8_t>(std::istreambuf_iterator<char>(f), {})});
-    }
-    return kit::recognise(t.info.roms, files);
-}
 
 enum { Input, LfDecay, HfDecay, DirectMix, ReverbMix, Room, Predelay, Decay, InputMute, DryOnly, ReverbClear, Modulation, Hiss, Unit };
 
@@ -63,7 +48,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     const auto& t = sg323plug::machine_type();
-    auto roms = load_roms(t, argv[1]);
+    auto roms = kit_test::load_roms(t, argv[1]);
     std::printf("PROMs: %s\n", roms.describe(t.info.roms).c_str());
     if (!roms.complete()) return 2;
     int fails = 0;
@@ -166,15 +151,19 @@ int main(int argc, char** argv) {
                               std::to_string(dm) + ")");
     }
 
-    std::printf("4. host checks\n");
-    fails += kit_test::run_host_checks(t, roms, Room, 6.0f, 0.0);
-    fails += kit_test::run_panel_adopt_check(t, roms, sg323plug::KeyInputMute, InputMute);
+    std::printf("4. the kit's checks\n");
     {
-        std::vector<kit_test::Setting> longest;   // every room on its longest decay
-        for (int room = 0; room < 8; room++) longest.push_back({"room " + std::to_string(room) + ", longest decay", {2.5f, 1, 1, 0, 1, float(room), 15, 7}});
-        fails += kit_test::run_tail_check(t, roms, longest);
+        kit_test::Spec spec;
+        spec.change_param = Room, spec.change_to = 6.0f;
+        for (int room = 0; room < 8; room++)   // every room on its longest decay
+            spec.tail_settings.push_back({"room " + std::to_string(room) + ", longest decay", {2.5f, 1, 1, 0, 1, float(room), 15, 7}});
+        spec.panel_key = {{sg323plug::KeyInputMute}, InputMute};
+        spec.skip["panel override"] = "every key is an on/off toggle, so the host has no third value to move to; "
+                                      "kit::PanelSettings, which the machine uses, is checked on the kit's test machine";
+        // direct only, no hiss: the input straight through
+        spec.dry = std::vector<float>{2.5f, 1, 1, 1, 0, 2, 0, 5, 0, 0, 0, 1, 0};
+        fails += kit_test::run_standard_checks(t, roms, spec);
     }
-    fails += kit_test::run_session_start_check(t, roms, Room, 6.0f);
 
     std::printf("5. live changes while audio runs\n");
     {
@@ -195,15 +184,6 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 40; k++) host->process(zi, ol.data(), orr.data(), 256);
         kit_test::counting = false;
         check(kit_test::allocations == 0, "taking the new coefficients and taps does not allocate");
-    }
-
-    std::printf("6. cost: 20 s of audio at 48 kHz in 512-sample blocks\n");
-    {
-        kit_test::Params p(t.info);
-        auto t0 = std::chrono::steady_clock::now();
-        kit_test::render(t, roms, p, 48000, 20.0, [](int) { return 512; });
-        double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        std::printf("  %.2f s of CPU on one thread: %.1fx real time\n", s, 20.0 / s);
     }
 
     std::printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);

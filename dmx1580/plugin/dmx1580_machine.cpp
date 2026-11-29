@@ -66,6 +66,7 @@ public:
     bool live_readouts() const override { return true; }
 
     void set_params(const std::vector<float>& v) override {
+        offer_.host_set(v);
         v_ = v;
         engine_.collect();
         dmxkit::Target t = target_for(v);
@@ -168,6 +169,7 @@ public:
             o.adopt.assign(s.adopt, s.adopt + 4);   // delay A, delay B, pitch A, pitch B: the first four parameters
             o.adopt_serial = s.adopt_serial;
         }
+        offer_.report(o);   // withdrawn if the host has moved what the keys set
         return o;
     }
 
@@ -219,6 +221,7 @@ public:
 
 private:
     static std::vector<float> defaults();
+    mutable kit::FirmwareOffer offer_;   // control thread: what the keys set, offered to the host
 
     std::unique_ptr<dmxkit::Unit> build(const dmxkit::Options& o, std::string* err) const {
         auto u = std::make_unique<dmxkit::Unit>();
