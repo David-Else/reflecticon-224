@@ -29,7 +29,7 @@ Checked after the copy (2026-11-12, `sg323_check_machine`):
 How the C++ core compares with the Python model is in the project's note
 `notes/2026-11-12-0400-cpp-core-and-kit-port.md`.
 
-2026-11-18, after the panel audit (`notes/2026-11-18-0131-panel-fidelity-audit.md`):
+2026-11-18, after a panel audit (working notes, kept locally):
 - **Input mute** added (the sheet 8 U2 4053: the input stops reaching U8, direct and reverb alike; the
   tail decays on). Check: with it on, an impulse changes nothing at the output.
 - Parameters in the panel's order, with its labels: Input 0-10 (linear, taper unknown; 2.5 = the old

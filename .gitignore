@@ -27,3 +27,6 @@ __pycache__/
 # web: built by web/build.sh
 /web/page/machines/
 /web/page/worklet-*.mjs
+
+# Working notes stay local
+/notes/
