@@ -45,4 +45,5 @@ ARGS="$*"
 [ -z "$ARGS" ] || want dmx1580 && build dmx1580 dmx1580plug
 [ -z "$ARGS" ] || want sg323 && build sg323 sg323plug
 [ -z "$ARGS" ] || want qrs && build qrs qrsplug
+[ -z "$ARGS" ] || want sst282 && build sst282 sst282plug
 if want stub && [ -n "$ARGS" ]; then DIR=$ROOT/shared/tests/stub build stub stubplug; fi
