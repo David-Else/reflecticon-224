@@ -119,6 +119,7 @@ public:
         switch (e_.style) {
         case E::KeypadCream: body = juce::Colour(down ? 0xffc9c2a2 : 0xffe9e2c3); edge = juce::Colour(0xff8f8a70); break;
         case E::LightSquare: body = juce::Colour(down ? 0xffb8b8b4 : 0xffdcdcd8); edge = juce::Colour(0xff8a8a86); break;
+        case E::ColourSquare: body = argb(e_.colour, 0xffdcdcd8).darker(down ? 0.15f : 0.0f); edge = body.darker(0.45f); break;
         default: body = juce::Colour(down ? 0xff0e0e0e : 0xff222222); break;
         }
         g.setColour(juce::Colours::black.withAlpha(0.6f));
@@ -141,7 +142,7 @@ public:
             g.drawRoundedRectangle(r.expanded(0.2f * s), corner, std::max(1.2f, 0.35f * s));
         }
         if (!e_.text.empty()) {
-            g.setColour(argb(e_.colour, 0xff151515));   // colour: the legend's (white on dark caps)
+            g.setColour(e_.style == E::ColourSquare ? juce::Colour(0xff151515) : argb(e_.colour, 0xff151515));   // colour: the legend's (white on dark caps)
             // the keypad's printed caps carry big legends (the RMX16 photos: ~60 % of the cap)
             g.setFont(v_.legendFont(e_.size > 0 ? e_.size : e_.h * (e_.style == E::KeypadCream ? 0.58f : 0.35f), false));
             g.drawText(juce::String::fromUTF8(e_.text.c_str()), r, juce::Justification::centred, false);
@@ -204,6 +205,70 @@ private:
 };
 
 // ---- a toggle switch: a Bool host parameter, a panel input, or drawn only ----
+// ---- a slide pot: a dark slot and a black cap with grip ridges; drags from where the cap is ----
+class FaderLook : public juce::LookAndFeel_V4 {
+public:
+    void drawLinearSlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float, float, juce::Slider::SliderStyle st,
+                          juce::Slider&) override {
+        const bool vert = st == juce::Slider::LinearVertical;
+        const auto r = juce::Rectangle<float>(float(x), float(y), float(w), float(h));
+        const float shortSide = vert ? r.getWidth() : r.getHeight();
+        const float capLen = shortSide * 0.75f, slot = std::max(1.0f, shortSide * 0.09f);
+        // the slot, over the travel of the cap's centre (x/y/w/h: the component less half a cap at each end)
+        g.setColour(juce::Colour(0xff050505));
+        if (vert) g.fillRoundedRectangle(r.getCentreX() - slot / 2, r.getY() - capLen * 0.2f, slot, r.getHeight() + capLen * 0.4f, slot / 2);
+        else g.fillRoundedRectangle(r.getX() - capLen * 0.2f, r.getCentreY() - slot / 2, r.getWidth() + capLen * 0.4f, slot, slot / 2);
+        // the cap (JUCE gives pos in pixels along the slider)
+        juce::Rectangle<float> cap = vert ? juce::Rectangle<float>(r.getWidth(), capLen).withCentre({r.getCentreX(), pos})
+                                          : juce::Rectangle<float>(capLen, r.getHeight()).withCentre({pos, r.getCentreY()});
+        g.setColour(juce::Colours::black.withAlpha(0.45f));
+        g.fillRoundedRectangle(cap.translated(0, shortSide * 0.06f), shortSide * 0.06f);
+        juce::ColourGradient cg(juce::Colour(0xff3a3a3a), cap.getX(), cap.getY(), juce::Colour(0xff101010), cap.getX(), cap.getBottom(), false);
+        g.setGradientFill(cg);
+        g.fillRoundedRectangle(cap, shortSide * 0.06f);
+        g.setColour(juce::Colour(0xff4a4a4a));
+        g.drawRoundedRectangle(cap, shortSide * 0.06f, std::max(0.5f, shortSide * 0.015f));
+        g.setColour(juce::Colour(0xff050505).withAlpha(0.8f));   // grip ridges across the cap
+        for (int i = -2; i <= 2; i++) {
+            const float t = float(i) * capLen * 0.12f;
+            if (vert) g.drawLine(cap.getX() + 1, cap.getCentreY() + t, cap.getRight() - 1, cap.getCentreY() + t, std::max(0.5f, capLen * 0.03f));
+            else g.drawLine(cap.getCentreX() + t, cap.getY() + 1, cap.getCentreX() + t, cap.getBottom() - 1, std::max(0.5f, capLen * 0.03f));
+        }
+    }
+    // the cap's centre stops half a cap from each end of the element
+    int getSliderThumbRadius(juce::Slider& sl) override {
+        return int(std::lround(std::min(sl.getWidth(), sl.getHeight()) * 0.75f * 0.5f));
+    }
+};
+
+class Fader : public juce::Slider {
+public:
+    Fader(PanelView& v, const E& e)
+        : juce::Slider(e.h > e.w ? juce::Slider::LinearVertical : juce::Slider::LinearHorizontal, juce::Slider::NoTextBox), v_(v), e_(e) {
+        setSliderSnapsToMousePosition(false);
+        auto& proc = v.processor();
+        if (!e.param.empty()) {
+            if (auto* prm = dynamic_cast<juce::RangedAudioParameter*>(proc.params.getParameter(e.param))) {
+                attachment_ = std::make_unique<juce::SliderParameterAttachment>(*prm, *this);
+                setTooltip(prm->getName(64));
+            }
+        } else {
+            for (auto& in : v.layout().inputs)
+                if (in.id == e.id) {
+                    setRange(in.min, in.max, 0.0);
+                    setDoubleClickReturnValue(true, in.def);
+                    setTooltip(in.name);
+                }
+            setValue(proc.host().panel_input_value(e.id), juce::dontSendNotification);
+            onValueChange = [this] { v_.processor().host().panel_input(e_.id, float(getValue())); };
+        }
+    }
+private:
+    PanelView& v_;
+    const E& e_;
+    std::unique_ptr<juce::SliderParameterAttachment> attachment_;
+};
+
 class Toggle : public juce::Component, public juce::SettableTooltipClient {
 public:
     Toggle(PanelView& v, const E& e) : v_(v), e_(e) {
@@ -269,6 +334,7 @@ PanelView::PanelView(Processor& p) : proc_(p), layout_(p.info().panel) {
     setWantsKeyboardFocus(true);
     setOpaque(true);
     knobLook_ = std::make_unique<KnobLook>();
+    faderLook_ = std::make_unique<FaderLook>();
     ledInKey_.assign(layout_.elements.size(), false);
     art_.resize(layout_.elements.size());
     for (size_t i = 0; i < layout_.elements.size(); i++)
@@ -290,6 +356,10 @@ PanelView::PanelView(Processor& p) : proc_(p), layout_(p.info().panel) {
         } else if (e.kind == E::Pot) {
             auto k = std::make_unique<Knob>(*this, e);
             k->setLookAndFeel(knobLook_.get());
+            c = std::move(k);
+        } else if (e.kind == E::Fader) {
+            auto k = std::make_unique<Fader>(*this, e);
+            k->setLookAndFeel(faderLook_.get());
             c = std::move(k);
         } else if (e.kind == E::Switch) {
             c = std::make_unique<Toggle>(*this, e);
@@ -607,10 +677,16 @@ void PanelView::paintAlpha(juce::Graphics& g, const E& e) {
     const auto col = argb(e.colour, 0xffff2a1a);
     const int n = std::max(1, e.count);
     const float cw = r.getWidth() / float(n);
+    const bool dots = e.style == 1;   // a '.' after a character lights its cell's decimal point
+    size_t at = size_t(std::max(0, e.id));
     for (int i = 0; i < n; i++) {
         char ch = ' ';
-        const size_t at = size_t(std::max(0, e.id) + i);
-        if (state_.valid && at < state_.alpha.size()) ch = state_.alpha[at];
+        bool dp = false;
+        if (state_.valid && at < state_.alpha.size()) {
+            ch = state_.alpha[at++];
+            if (dots && ch == '.') ch = ' ', dp = true;   // a dot with no character before it
+            else if (dots && at < state_.alpha.size() && state_.alpha[at] == '.') dp = true, at++;
+        }
         if (ch >= 'a' && ch <= 'z') ch = char(ch - 32);
         const uint16_t bits = (ch >= 32 && ch < 96) ? kAlpha14[ch - 32] : 0;
         // a 10 x 14 cell, slanted a little
@@ -628,6 +704,11 @@ void PanelView::paintAlpha(juce::Graphics& g, const E& e) {
             const bool on = bits >> k & 1;
             g.setColour(on ? col.brighter(0.2f) : col.withAlpha(0.06f));
             g.drawLine(juce::Line<float>(P(seg[k].x0, seg[k].y0), P(seg[k].x1, seg[k].y1)), th);
+        }
+        if (dots) {
+            g.setColour(dp ? col.brighter(0.2f) : col.withAlpha(0.06f));
+            const auto c = P(10.6f, 13.0f);
+            g.fillEllipse(juce::Rectangle<float>(th * 1.3f, th * 1.3f).withCentre(c));
         }
     }
 }

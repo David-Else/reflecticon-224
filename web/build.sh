@@ -21,18 +21,21 @@ LINK="-sMODULARIZE=1 -sEXPORT_ES6=1 -sSINGLE_FILE=1 -sENVIRONMENT=web,worker,wor
 { printf '// generated from core/patches.txt\n#pragma once\nstatic const char kPatches[] = R"DMXP('
   cat $ROOT/dmx1580/core/patches.txt; printf ')DMXP";\n'; } > $GEN/dmx1580_patches.h
 
-build() {   # id namespace [extra C sources]; DIR = the machine's folder (default $ROOT/<id>)
+build() {   # id namespace [extra C or C++ sources]; DIR = the machine's folder (default $ROOT/<id>), XFLAGS = extra em++ flags
     id=$1 ns=$2; shift 2
     dir=${DIR:-$ROOT/$id}
     printf '#include "%s"\nconst kit::MachineType& kw_machine_type() { return %s::machine_type(); }\n' \
         "../../$dir/plugin/${id}_machine.hpp" "$ns" > build/shim_$id.cpp
     objs=""
     for c in "$@"; do
-        o=build/$id-$(basename "$c" .c).o
-        emcc -std=c11 -O3 -ffp-contract=off -c "$c" -o "$o"
-        objs="$objs $o"
+        case "$c" in
+        *.cpp) objs="$objs $c" ;;   # compiled with the rest
+        *) o=build/$id-$(basename "$c" .c).o
+           emcc -std=c11 -O3 -ffp-contract=off -c "$c" -o "$o"
+           objs="$objs $o" ;;
+        esac
     done
-    em++ $FLAGS -I$GEN $LINK -sEXPORT_NAME=create_$id kit_web.cpp build/shim_$id.cpp \
+    em++ $FLAGS ${XFLAGS:-} -I$GEN $LINK -sEXPORT_NAME=create_$id kit_web.cpp build/shim_$id.cpp \
         $dir/plugin/${id}_machine.cpp $objs -o $OUT/$id.js
     printf "// written by build.sh\nimport create from './machines/%s.js';\nimport { register } from './worklet.mjs';\nregister('kit-%s', create);\n" $id $id > page/worklet-$id.mjs
     echo "built $OUT/$id.js ($(wc -c < $OUT/$id.js | tr -d ' ') bytes)"
@@ -46,4 +49,6 @@ ARGS="$*"
 [ -z "$ARGS" ] || want sg323 && build sg323 sg323plug
 [ -z "$ARGS" ] || want qrs && build qrs qrsplug
 [ -z "$ARGS" ] || want sst282 && build sst282 sst282plug
+# the SP2016 core runs the ROM's handlers in a small VM that throws on a bad step and catches it
+[ -z "$ARGS" ] || want sp2016 && XFLAGS=-fexceptions build sp2016 sp2016plug $ROOT/sp2016/core/sp2016.cpp
 if want stub && [ -n "$ARGS" ]; then DIR=$ROOT/shared/tests/stub build stub stubplug; fi

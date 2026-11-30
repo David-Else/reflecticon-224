@@ -50,6 +50,7 @@ private:
     const PanelLayout& layout_;
     PanelState state_;
     std::unique_ptr<juce::LookAndFeel> knobLook_;   // outlives the knobs (declared before them)
+    std::unique_ptr<juce::LookAndFeel> faderLook_;  // likewise the faders
     std::vector<std::unique_ptr<juce::Component>> controls_;
     std::vector<juce::Path> art_;                 // per element: a Path element's outline (mm)
     std::vector<bool> ledInKey_;                    // per element: an LED a key cap draws itself

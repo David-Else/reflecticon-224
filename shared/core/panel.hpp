@@ -36,13 +36,15 @@ struct PanelElement {
         Text,     // a printed legend: `text`, `size` = cap height (mm, 0 = 2.1), `style` = Justify
         Key,      // a momentary key: `id` = key id for Machine::panel_key, `text` = legend on the cap
                   // (`size` = its cap height in mm, 0 = 35 % of the key's height)
-                  // (`colour` = its colour, 0 = dark ink),
+                  // (`colour` = its colour, 0 = dark ink; for ColourSquare, the cap's colour),
                   // `style` = KeyStyle, `hotkey` = computer keys that press it
         Led,      // an indicator: `id` = index into PanelState::leds, `colour` = its lit colour.
                   // An LED the emulation does not drive has id -1 and is drawn dark.
         Digit,    // a 7-segment digit: `id` = index into PanelState::digits, `style` = DigitStyle,
                   // `size` = segment width in units of a 12 x 18 cell (0 = 1.55)
-        Alpha,    // alphanumeric characters: `id` = first index into PanelState::alpha, `count` chars
+        Alpha,    // alphanumeric characters: `id` = first index into PanelState::alpha, `count` chars.
+                  // `style` 1: each cell has a decimal point, lit by a '.' after its character (the '.'
+                  // takes no cell; PanelLayout::alpha then counts the string's room, dots included)
         Pot,      // a knob: `param` (host parameter) or `id` (PanelInput), `text` = dial numerals, or
                   // "low|high" for a label at each end, `size` = their cap height (0 = 2.2 mm), `style` =
                   // DialStyle, `colour` = a coloured cap on a black knurled skirt (0 = the chrome knob)
@@ -51,9 +53,12 @@ struct PanelElement {
         Hole,     // a rack-ear slot or a screw head (`style` 0 slot, 1 screw)
         Path,     // printed artwork (a logo): `text` = SVG path data in panel millimetres (M L H V C Q A Z,
                   // absolute or relative), filled with `colour` (non-zero winding); x/y/w/h = its bounds
+        Fader,    // a slide pot: `param` (host parameter) or `id` (PanelInput); vertical when h > w (top = max),
+                  // else horizontal (right = max). x/y/w/h = the cap's whole travel; the cap is the short side
+                  // by 0.75 of it. Printed scales are separate elements (Path, Text)
     };
     enum Justify { Centre = 0, Left = 1, Right = 2 };
-    enum KeyStyle { DarkSquare = 0, KeypadCream = 1, LightSquare = 2 };
+    enum KeyStyle { DarkSquare = 0, KeypadCream = 1, LightSquare = 2, ColourSquare = 3 };
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
     enum DialStyle { DialTop = 0, Dial300 = 1 };   // DialTop: 0 near 12 o'clock over 288 degrees (the AMS
                                                    // knobs); Dial300: the usual pot, 7 to 5 o'clock

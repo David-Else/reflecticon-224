@@ -1,7 +1,7 @@
 // The hardware panel on the page: an SVG drawn from the machine's kit::PanelLayout (millimetres;
 // kw_panel_layout) and lit from its PanelState (kw_panel), the same data the JUCE editor draws.
 // Keys are momentary (pointer down/up; shift-click latches one for chords; computer keys from the
-// layout's hotkeys), knobs drag up/down, switches click. Callbacks:
+// layout's hotkeys), knobs drag up/down, faders drag along their slot, switches click. Callbacks:
 //   key(id, down)          a panel key
 //   param(paramId, value)  a knob or switch bound to a parameter (plain value)
 //   input(id, value)       a knob or switch that is a panel input
@@ -140,6 +140,7 @@ export class Panel {
         case 'key': this.key(s, e, L.elements.filter((l) => ledInKey.has(l) && l.x + l.w / 2 > e.x && l.x + l.w / 2 < e.x + e.w && l.y + l.h / 2 > e.y && l.y + l.h / 2 < e.y + e.h)); break;
         case 'pot': this.pot(s, e); break;
         case 'switch': this.toggle(s, e); break;
+        case 'fader': this.fader(s, e); break;
       }
     }
   }
@@ -177,16 +178,22 @@ export class Panel {
     for (let i = 0; i < n; i++) {
       const x0 = e.x + cw * i + cw * 0.12, w = cw * 0.76, sx = w / 10, sy = e.h / 14;
       const P = (x, y) => [x0 + (x + (14 - y) * 0.1) * sx, e.y + y * sy];
-      cells.push(SEG14.map(([a, b, c, d]) => {
+      const segs = SEG14.map(([a, b, c, d]) => {
         const [x1, y1] = P(a, b), [x2, y2] = P(c, d);
         return el('line', { x1, y1, x2, y2, 'stroke-width': Math.max(0.25, sx * 1.05), 'stroke-linecap': 'round' }, g);
-      }));
+      });
+      if (e.style === 1) {   // a decimal point, lit by a '.' after the cell's character
+        const [cx, cy] = P(10.6, 13);
+        segs.dp = el('line', { x1: cx, y1: cy, x2: cx, y2: cy, 'stroke-width': Math.max(0.3, sx * 1.4), 'stroke-linecap': 'round' }, g);
+      }
+      cells.push(segs);
     }
-    this.alphas.push({ id: Math.max(0, e.id), cells });
+    this.alphas.push({ id: Math.max(0, e.id), cells, dots: e.style === 1 });
   }
 
   key(parent, e, leds) {
     const g = el('g', { class: `key k${e.style}`, tabindex: -1 }, parent);
+    if (e.style === 3) g.style.setProperty('--cap', hex(e.colour, 0xdcdcd8));
     el('rect', { x: e.x + 0.25, y: e.y + 0.65, width: e.w - 0.5, height: e.h - 0.5, rx: 0.5, class: 'shadow' }, g);
     const body = el('g', { class: 'body' }, g);
     el('rect', { x: e.x + 0.25, y: e.y + 0.25, width: e.w - 0.5, height: e.h - 0.5, rx: 0.5, class: 'cap' }, body);
@@ -264,6 +271,50 @@ export class Panel {
     show();
   }
 
+  // a slide pot: vertical when h > w (top = max), else horizontal (right = max); the cap is the
+  // short side by 0.75 of it, and its centre stops half a cap from each end (as the JUCE editor draws it)
+  fader(parent, e) {
+    const vert = e.h > e.w, sh = vert ? e.w : e.h, cap = sh * 0.75, rg = this.range(e);
+    const len = (vert ? e.h : e.w) - cap, slot = Math.max(0.25, sh * 0.09);
+    const g = el('g', { class: 'fader' }, parent);
+    if (vert) el('rect', { x: e.x + e.w / 2 - slot / 2, y: e.y + cap * 0.3, width: slot, height: e.h - cap * 0.6, rx: slot / 2, fill: '#050505' }, g);
+    else el('rect', { x: e.x + cap * 0.3, y: e.y + e.h / 2 - slot / 2, width: e.w - cap * 0.6, height: slot, rx: slot / 2, fill: '#050505' }, g);
+    const knob = el('g', {}, g);
+    const cw = vert ? e.w : cap, ch = vert ? cap : e.h;
+    el('rect', { x: 0, y: sh * 0.06, width: cw, height: ch, rx: sh * 0.06, fill: 'rgba(0,0,0,0.45)' }, knob);
+    el('rect', { x: 0, y: 0, width: cw, height: ch, rx: sh * 0.06, fill: 'url(#kitFaderCap)', stroke: '#4a4a4a', 'stroke-width': Math.max(0.1, sh * 0.015) }, knob);
+    for (let i = -2; i <= 2; i++) {
+      const t = i * cap * 0.12;
+      if (vert) el('line', { x1: 0.2, y1: ch / 2 + t, x2: cw - 0.2, y2: ch / 2 + t, stroke: '#050505', 'stroke-width': Math.max(0.1, cap * 0.03) }, knob);
+      else el('line', { x1: cw / 2 + t, y1: 0.2, x2: cw / 2 + t, y2: ch - 0.2, stroke: '#050505', 'stroke-width': Math.max(0.1, cap * 0.03) }, knob);
+    }
+    if (rg) el('title', {}, g).textContent = rg.name;
+    const frac = () => rg ? Math.min(1, Math.max(0, (this.value(e) - rg.min) / (rg.max - rg.min || 1))) : 0;
+    const show = () => {
+      const f = frac();
+      if (vert) knob.setAttribute('transform', `translate(${e.x} ${e.y + (1 - f) * len})`);
+      else knob.setAttribute('transform', `translate(${e.x + f * len} ${e.y})`);
+    };
+    g.addEventListener('pointerdown', (ev) => {
+      if (!rg) return;
+      ev.preventDefault();
+      g.setPointerCapture(ev.pointerId);
+      const box = this.svg.getBoundingClientRect(), px = box.width / this.L.width;   // screen px per mm
+      const p0 = vert ? ev.clientY : ev.clientX, f0 = frac();
+      const move = (m) => {
+        const d = ((vert ? p0 - m.clientY : m.clientX - p0) / px) / (len || 1) * (m.shiftKey ? 0.2 : 1);
+        this.setValue(e, rg.min + Math.min(1, Math.max(0, f0 + d)) * (rg.max - rg.min));
+        show();
+      };
+      const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); };
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', up);
+    });
+    g.addEventListener('dblclick', () => { if (rg) { this.setValue(e, rg.def); show(); } });
+    this.knobs.push(show);
+    show();
+  }
+
   toggle(parent, e) {
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
     const g = el('g', { class: 'switch' + (e.param || e.id >= 0 ? ' live' : '') }, parent);
@@ -305,11 +356,16 @@ export class Panel {
       for (const s of d.segs) s.p.classList.toggle('on', !!(v >> s.bit & 1));
     }
     for (const a of this.alphas) {
-      a.cells.forEach((cell, i) => {
-        let ch = valid && st.alpha ? st.alpha.charCodeAt(a.id + i) || 32 : 32;
+      const txt = valid && st.alpha ? st.alpha : '';
+      let at = a.id;
+      a.cells.forEach((cell) => {
+        let ch = at < txt.length ? txt.charCodeAt(at++) : 32, dp = false;
+        if (a.dots && ch === 46) { ch = 32; dp = true; }
+        else if (a.dots && txt.charCodeAt(at) === 46) { dp = true; at++; }
         if (ch >= 97 && ch <= 122) ch -= 32;
         const bits = ch >= 32 && ch < 96 ? ALPHA14[ch - 32] : 0;
         cell.forEach((ln, k) => ln.classList.toggle('on', !!(bits >> k & 1)));
+        if (cell.dp) cell.dp.classList.toggle('on', dp);
       });
     }
     const held = new Set(st.held || []);
@@ -331,6 +387,9 @@ export function panelDefs() {
   const ng = el('linearGradient', { id: 'kitNut', x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
   el('stop', { offset: '0%', 'stop-color': '#c8c8c4' }, ng);
   el('stop', { offset: '100%', 'stop-color': '#5a5a58' }, ng);
+  const fg = el('linearGradient', { id: 'kitFaderCap', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  el('stop', { offset: '0%', 'stop-color': '#3a3a3a' }, fg);
+  el('stop', { offset: '100%', 'stop-color': '#101010' }, fg);
   const lg = el('linearGradient', { id: 'kitLever', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
   el('stop', { offset: '0%', 'stop-color': '#f0f0ee' }, lg);
   el('stop', { offset: '100%', 'stop-color': '#7a7a78' }, lg);
