@@ -4,7 +4,8 @@
 #   - the kit's own check on its test machine (shared/tests/check_kit.cpp): ROM recognition, block
 #     sizes, no allocation in process(), parameters and panel keys reaching the machine, latency;
 #   - every machine's web module builds, and the test machine runs in Node set up as the page's
-#     AudioWorklet is (web/tests/node_check.mjs).
+#     AudioWorklet is (web/tests/node_check.mjs);
+#   - no ROM or firmware bytes in any machine's folder, shared/ or web/ (shared/tests/no_rom_bytes.py).
 name: Checks
 
 on:
@@ -37,6 +38,14 @@ jobs:
           cmake --build build-checks --parallel "$(nproc)"
       - name: The kit's check
         run: ctest --test-dir build-checks --output-on-failure
+
+  roms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: No ROM bytes in the machine folders
+        run: python3 shared/tests/no_rom_bytes.py
 
   web:
     runs-on: ubuntu-latest
