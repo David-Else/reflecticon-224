@@ -1,6 +1,6 @@
 # Shared code
 
-The plugin and web framework every machine folder (`rmx16/`, `dmx1580/`, `dn780/`, `sg323/`, `qrs/`, `sst282/`, `sp2016/`) is
+The plugin and web framework every machine folder (`rmx16/`, `dmx1580/`, `dn780/`, `sg323/`, `qrs/`, `sst282/`, `sp2016/`, `vverb/`) is
 built on. Imported 2026-11-20 from the private gear-plugins repo, where it was
 `shared/plugin-kit/`; the code still calls itself the kit (`kit::`, `kit_*.cpp`,
 `add_machine_plugin`). Their plugin names and codes are listed in the top-level README. The 224's own plugin (`224/juce-plugin/`) is not built on this yet.
@@ -48,10 +48,55 @@ host passes silence in its place.
 Optional parts of `kit::Machine`, each with what goes wrong if it is left out:
 - `tail_seconds()`: the ring in the current settings, where it follows from the unit itself (see
   "Tails" below). Without it the host is told `Info::tail_seconds`, one figure for every setting.
+- `Info::hide_unused` and `Info::pages`: for a machine with far more parameters than any one
+  setting uses. With `hide_unused` the editor hides a parameter whose readout is blank (instead of
+  dimming it) and packs the groups into two columns, each under the last in its column in the
+  groups' order, choosing columns that make the page shortest (the first two groups head the
+  columns; groups titled alike but for a trailing number, "Delay 1" and "Delay 2", stay in reading
+  order: a later one never left of an earlier one); `pages` puts groups whose title starts with a
+  page's prefix behind that page's button, with the prefix left off. With no machine running
+  (no ROMs yet) nothing says what is used, so `hide_unused` hides the paged groups and the page
+  buttons; a page whose groups are all hidden (a unit joined to another) loses its button, and the
+  first page with something on it shows instead. Left out, every parameter shows. Where two columns
+  would make the window taller than 900 points (a 14-inch MacBook Pro's 982-point screen less the
+  menu bar and a plugin window's title bar), it uses three narrower ones, the first three groups
+  heading them, within 1512 points wide (not on a page with a wide group, below).
+- `Info::wide_groups`: groups drawn as wide as two columns, their rows running down the left half
+  and then the right, for one long list that should read in order (an algorithm's parameters). A
+  wide group goes under everything before it. Left out, a long list is one tall column.
+- A setting whose values are names is a list, never a slider: a mode or a type ("PEAK", "RMS1" ...
+  "RMS20", "HALLWY"), and a program, preset or configuration selector ("02 Versatile Hall").
+  `run_standard_checks` holds every machine to it with two checks: "word sliders" sets each slider
+  with a readout to six values across its range and fails where four or more readouts are words (no
+  digit, or letters then digits alone); "names" sets each to twelve, the soft slots in use among
+  them, and fails where the readouts are words or numbers carrying names.
+- `Readouts::choices`: per parameter, what the editor offers now, where the machine knows better
+  than the fixed range: `names` (a name per value from the parameter's minimum) turns a slider into
+  a list of them, and `top` cuts the slider to the values that do anything now. The host parameter
+  stays a stepped number. Return the same pointer while nothing in it changes (readouts are copied
+  for the editor many times a second); the editor refills a list only when its names differ. Mark a
+  parameter whose values are always names (a program selector) `Param::listed`: the editor leaves it
+  out while there are no names to show (no ROMs yet) instead of drawing its number, and the "names"
+  check fails it if the machine gives none while it is in use.
+- `Param::section`: a sub-heading inside the parameter's box, drawn above the first of a run of
+  parameters that share it (a reverb's "Bass" pair). Left empty, a box is plain rows. A machine
+  whose controls change meaning with its program can give a different one now through
+  `Readouts::Choice::section` (set, even to "", it replaces `Param::section`).
+- `Readouts::Choice::meter`: the parameter now shows a value the unit measures (a compressor's gain
+  change), so the editor shows its readout alone, without a control. Left false, a meter gets a
+  slider that does nothing.
 - `adopt_through_params()`: return true if panel keys only ask for a setting and the machine takes
   it in `set_params()` (use `kit::PanelSettings` in `core/panel.hpp` for those). A machine whose
   firmware takes the keys itself leaves it false. Wrong either way and a key changes the host's
   parameter without the machine following, or the firmware gets its own setting typed back.
+- Soft parameters (`kit::soft()`, `Readouts::label`): for a unit whose parameter list depends on the
+  loaded algorithm, a fixed set of slots that the machine names and fills per setting, as the
+  224 plugin's slider_k are. The editor gives each slot the machine's name, and the host shows the
+  name with the value. With `hide_unused` the slots the setting does not use leave the editor, and
+  `Readouts::choices` turns a slot whose values are names into a list (its `values` give the Float
+  slot's value for each name). With `hide_unused` a slot is also hidden while the machine gives it
+  no name, and whenever no machine runs, so the table's placeholder name never shows. Without them,
+  every slot carries one fixed name ("Param 3") with the real name pushed into the readout.
 - A panel may read `std::chrono::steady_clock` (meter fall, key holds). In the browser the worklet
   supplies that clock from audio time (`web/page/worklet.mjs`).
 
@@ -75,7 +120,15 @@ build/sg323/sg323_check_machine <folder with the 0803-0808 PROM images, binary>
 build/qrs/qrs_check_machine <folder with the MY U426, SIP U508 and DY U633 PROM images, binary>
 build/sst282/sst282_check_machine <folder with the U35 and U19 PROM images, binary or the text dumps>
 build/sp2016/sp2016_check_machine <folder with the seven 4 KB program ROM dumps>
+build/vverb/vverb_check_machine <folder with the REV2496 v1.2 flash image rev2496_1-2.bin>
 ```
+
+The editor must fit the screen: every page and the hardware view at most 1512 x 900 points (a 14"
+MacBook Pro's screen less its menu bar, Dock and the window's title bar). `<target>_editor_shot fit`
+measures them as set, on each factory preset as well with `presets` (`presets=5`: every 5th), and on
+each value of a setting that changes the layout with `sweep=program:0:99`; it exits 1 if any is
+larger. Under an empty `CFFIXED_USER_HOME` it measures the editor with no ROMs. A machine whose
+layout follows its program gives its sweeps at the top of `tests/check_machine.cpp`.
 
 ## Checks on a pull request
 
@@ -110,6 +163,7 @@ kept in the browser). See `web/README.md`.
 | QRS (PROMs MY U426, SIP U508, DY U633) | plugin builds; kit checks, readout checks, the factory programs' reverb times (within 6 % of the QRS project's measurements), an impulse through the host (delays, FREEZE, MUTE), panel checks, ROM handling (near-miss SIP repair, swapped slots, page-level diffs), changes while a tail rings, extremes, 44.1-192 kHz, blocks 1-4096, auval and pluginval (strictness 10) pass. The core is the QRS project's C++ port, bit-exact with its gate-checked model from ADC words to DAC words; the converters run at 80 kHz inside (68x real time). The known SIP dump's seven rotted bytes are repaired by masks. Hardware panel (2026-11-26) drawn from the manual. Not yet: compared with a real unit (8 kHz -5.9 dB against the spec's -3, the RT offset); ENHANCE, copying and the user memories |
 | SST-282 (PROMs U35, U19) | plugin builds; kit checks, readout checks (audition taps and reverb tap sets from the PROMs), Room 1's taps heard at their PROM times, the panel keys (PUSH TO SET with the echo pot) and pluginval (strictness 10) pass. The core is the SST-282 project's C++ port of its Python model, byte for byte with the same float flags; runs at 96 kHz inside (~180x real time). Takes the binary images or the published text dumps. Not yet: the pot tapers and which decay state is LONG are guesses; the tail is shorter above 1 kHz than one commercial IR set of a real unit (no hardware cause found) |
 | SP2016 (seven program ROMs) | plugin builds; kit checks, readout checks (decay as the unit's display shows it, pre-delay in ms), an impulse heard in every program, pre-delay moving the reverb by the set time, live knob changes without allocation, and pluginval (strictness 10) pass. The core is the SP2016 project's C++ port of its Python model, bit for bit; each knob change re-runs the program's own ROM handlers on the control thread and hands the result to the audio thread. Runs at 39,051 Hz inside (30x real time). Programs: Room, Plate, Hi Density Plate, Stereo Room, Gated Reverb (its gate decoded from the ROM's host loop; tick rate and level scale assumed), RMX Simulation + (REVERSE, NONLIN, NATURAL), Multi Tap Delay (taps, last tap from 300 ms, envelope, spacing, pre-delays; feedback at zero), Generic Reverb (no recording to compare). Hardware panel: the 16-character display with the unit's own wording, PROGRAM / PARAMETER / COMMAND / DEFINE / EXECUTE / SOFT KEY, the adjust slider (by rate on wide ranges), input, output and mix faders, meters and status lamps. Stereo Room's room size is left out: it is in the ROM's table, but its value is never read and the manual lists no such control for the program. Not yet: one parameter list for all programs (the others' knobs read blank); commands limited to the softkeys (input off, reverb clear); all seven ROMs are needed |
+| V-Verb (REV2496 v1.2 flash image) | plugin builds; kit checks, power-on, memories and combis by MIDI, delay memories run 10 s, the front panel, interpreter = translator (bit for bit), auval (strict) and pluginval (strictness 10, AU and VST3) pass on macOS with the flash image (CI runs pluginval at strictness 5 on Windows and Linux, without it); not yet played in a host. The whole unit runs live: the ARM control firmware on SkyEmu's ARM7TDMI core in a Triscend A7S model, and the SHARC DSP program on an ADSP-21161 interpreter with an AArch64 translator, the SHARC booted from the stream the ARM sends it. Memories and combis are chosen by MIDI into the emulated UART; each engine's settings (130 each, one per NRPN number the firmware takes, blank where the running algorithm has none) are sent as NRPN on that engine's channel and read back from its RAM, so memory loads and panel edits come back to the host and a session keeps them, and their readouts are the display's own text ("3.71 s", "4.28 kHz"), made by the firmware's drawing code; the editor shows only the running algorithm's settings, one engine at a time, within 1512 x 900 points on every memory and combi (`vverb_editor_shot fit presets`), settings whose values are words as lists (`check_machine` 2c: every value of every setting); each engine's DRY and FX LEVEL are the unit's own, and the kit's Mix is the one wet/dry over both engines; the presets menu lists the flash image's memories and combis. Hardware panel: the firmware's own LCD (two KS0108-style controllers), keys, encoders and LEDs through its panel chain, so editing works as on the unit; a memory chosen there is adopted. Windows builds with portable fallbacks (interpreter only). Checked through `kit::Host` as the plugin drives it: a memory or combi chosen after an adoption, edits under a combi, a session saved under one; the latency told is where a dry impulse comes out (memories 1-10, 44.1/48/96 kHz); a flash image whose program is not v1.2's is refused. Not yet: the clock rate setting; STORE, the unit's setup and a routing changed on the panel are not kept with the session (only the memories and each engine's settings are); POWER and LIMITER LEDs not driven, and the 44.1/48/88.2 kHz and EXTERNAL LEDs' bits are inferred (never lit at the fixed 96 kHz clock); SHARC code first reached while audio runs is interpreted, not translated (about 60 % of a core instead of 36 %); a host's own reset-to-default on a setting sends its lowest step (the settings have no default of their own: `Param::no_default` only stops the editor's double-click); boot blocks the message thread about 2.5 s (twice when a session restores: the kit boots every machine on the thread that opens it or restores its state); the web page, which it cannot run: built for wasm (interpreter only, `SH_SOFT_FLOAT`, as wasm has no rounding-mode control) it runs at 0.74-0.83 x real time on the default memories and 0.61-0.70 x with V-Verb on both engines (Node, 48 kHz; the RMX16 21-24 x in the same harness), 92 % of the time in the SHARC interpreter, booting in 6.7-8.2 s. `vverb/core/SOURCE.md` |
 
 Planned: the others.
 
@@ -146,6 +200,7 @@ What the fixed figures do not cover, and what is not known:
 | DN780 | 20 s | Every program on its longest settings rings 18.2 s at most. |
 | StarGate 323 | 10 s | Every room on its longest decay rings 7.8 s at most. |
 | SP2016 | 60 s | Every program's every decay step rings 32 s at most (Hi Density Plate at 50 s), except Hi Density Plate at 100 s, which decays over about 100 s until the fixed-point loop's noise stops it, 41 dB down, at 47 s. The rings follow the decay the unit's display shows. |
+| V-Verb | 30 s; endless at full feedback (FEEDB or the chorus's at -100 % or +100 %) and at the phaser's top resonance | All 301 factory memories and combis, each with its own routing, ring 12.2 s at most (memory 130 WIDE SPACE) in the kit's tail check with no residue allowance doing the work (`check_machine --preset-tails`; the full check runs every 25th). Settings at their extremes ring longer: Cathedral 162.8 s, V-Verb 142.3 s (the low crossover at its top), Gold Plate 56.5 s, Chorus at 99 % feedback 54.5 s, Phaser at resonance 99 25.2 s, Delay at 99 % feedback 34.0 s, Xover at 99 % still not 60 dB down at 400 s; extend the arrangement for those. They were found by a search (each algorithm on engine A, each slot at its lowest and highest value, twice round; not values between, combinations, the routings or engine B), so others may ring longer still. |
 | SST-282 | 10 s | Full feedback with the longest echo rings 8.5 s. |
 
 An alternative considered and not built: each machine timing its own ring on an impulse whenever a

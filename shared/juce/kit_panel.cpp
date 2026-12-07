@@ -328,6 +328,87 @@ private:
     std::unique_ptr<juce::ParameterAttachment> attachment_;
 };
 
+// ---- an endless encoder: a detent is a press of key id (counter-clockwise) or id + 1; a click
+// without turning pushes it (id + 2) when it can be pushed ----
+class EncoderKnob : public juce::Component, public juce::SettableTooltipClient {
+public:
+    EncoderKnob(PanelView& v, const E& e) : v_(v), e_(e) {
+        setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+        setTooltip(juce::String::fromUTF8(e.text.c_str()) + (e.style == 1 ? ": drag or scroll to turn, click to push" : ": drag or scroll to turn"));
+    }
+    void mouseDown(const juce::MouseEvent&) override {
+        v_.grabKeyboardFocus();
+        turned_ = false;
+        acc_ = 0;
+    }
+    void mouseDrag(const juce::MouseEvent& ev) override {
+        const float px = float(-ev.getDistanceFromDragStartY()) - acc_ * kPxPerDetent;
+        if (std::abs(px) < kPxPerDetent) return;
+        const int n = int(px / kPxPerDetent);
+        acc_ += float(n);
+        turned_ = true;
+        turn(n);
+    }
+    void mouseUp(const juce::MouseEvent& ev) override {
+        if (!turned_ && e_.style == 1 && ev.getDistanceFromDragStart() < 4) {
+            v_.press(e_.id + 2, true);
+            v_.press(e_.id + 2, false);
+        }
+    }
+    // A wheel's notch is one detent, as a detented knob's click; a trackpad's smooth scroll turns by
+    // the pixels it reports (JUCE gives them as deltaY 0.5/256 each on macOS) at the drag's rate.
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w) override {
+        const float d = w.isReversed ? -w.deltaY : w.deltaY;
+        if (!w.isSmooth) {
+            if (d != 0.0f) turn(d > 0 ? 1 : -1);
+            return;
+        }
+        wheel_ += d * (256.0f / 0.5f) / kPxPerDetent;
+        const int n = int(wheel_);
+        wheel_ -= float(n);
+        turn(n);
+    }
+    void paint(juce::Graphics& g) override {
+        auto r = getLocalBounds().toFloat().reduced(1.0f);
+        const float d = std::min(r.getWidth(), r.getHeight());
+        r = r.withSizeKeepingCentre(d, d);
+        const auto c = r.getCentre();
+        const auto col = argb(e_.colour, 0xff1c1c1c);
+        g.setColour(juce::Colours::black.withAlpha(0.45f));
+        g.fillEllipse(r.translated(0.0f, d * 0.05f));
+        juce::ColourGradient body(col.brighter(0.25f), c.x, r.getY(), col.darker(0.5f), c.x, r.getBottom(), false);
+        g.setGradientFill(body);
+        g.fillEllipse(r);
+        const float ang = float(pos_) * juce::MathConstants<float>::twoPi / 24.0f;   // drawn with 24 detents a turn
+        g.setColour(juce::Colours::black.withAlpha(0.35f));
+        for (int i = 0; i < 36; i++) {
+            const float a = float(i) * juce::MathConstants<float>::twoPi / 36.0f + ang;
+            g.drawLine(c.x + std::sin(a) * d * 0.43f, c.y - std::cos(a) * d * 0.43f, c.x + std::sin(a) * d * 0.49f, c.y - std::cos(a) * d * 0.49f,
+                       std::max(0.6f, d * 0.015f));
+        }
+        g.setColour(juce::Colour(0xffe8e8e4));
+        g.drawLine(c.x + std::sin(ang) * d * 0.18f, c.y - std::cos(ang) * d * 0.18f, c.x + std::sin(ang) * d * 0.38f, c.y - std::cos(ang) * d * 0.38f,
+                   std::max(1.0f, d * 0.05f));
+    }
+
+private:
+    static constexpr float kPxPerDetent = 8.0f;
+    void turn(int n) {
+        for (int i = 0; i < std::abs(n); i++) {
+            const int id = e_.id + (n > 0 ? 1 : 0);
+            v_.press(id, true);
+            v_.press(id, false);
+        }
+        pos_ += n;
+        repaint();
+    }
+    PanelView& v_;
+    const E& e_;
+    bool turned_ = false;
+    float acc_ = 0, wheel_ = 0;
+    int pos_ = 0;
+};
+
 }  // namespace
 
 PanelView::PanelView(Processor& p) : proc_(p), layout_(p.info().panel) {
@@ -363,6 +444,8 @@ PanelView::PanelView(Processor& p) : proc_(p), layout_(p.info().panel) {
             c = std::move(k);
         } else if (e.kind == E::Switch) {
             c = std::make_unique<Toggle>(*this, e);
+        } else if (e.kind == E::Encoder) {
+            c = std::make_unique<EncoderKnob>(*this, e);
         }
         if (c) {
             c->getProperties().set("element", int(i));
@@ -426,7 +509,7 @@ uint8_t PanelView::ledLevel(int ledId) const {
 void PanelView::refresh() {
     PanelState s = proc_.host().panel();
     const bool same = s.valid == state_.valid && s.digits == state_.digits && s.leds == state_.leds && s.alpha == state_.alpha &&
-                      s.held == state_.held;
+                      s.held == state_.held && s.pixels == state_.pixels;
     state_ = std::move(s);
     if (!same) repaint();
 }
@@ -584,6 +667,7 @@ void PanelView::paint(juce::Graphics& g) {
         }
         case E::Alpha: paintAlpha(g, e); break;
         case E::Pot: paintDial(g, e); break;
+        case E::Pixels: paintPixels(g, e); break;
         default: break;
         }
     }
@@ -593,6 +677,26 @@ void PanelView::paint(juce::Graphics& g) {
         g.drawText(proc_.host().has_machine() ? "the firmware has stopped" : "no machine: load the ROMs", getLocalBounds().removeFromBottom(int(10 * s)),
                    juce::Justification::centred);
     }
+}
+
+void PanelView::paintPixels(juce::Graphics& g, const E& e) {
+    const auto r = mm(e.x, e.y, e.w, e.h);
+    const auto glass = argb(uint32_t(e.style), 0xff9ccc3c);
+    juce::ColourGradient gg(glass.brighter(0.12f), r.getX(), r.getY(), glass.darker(0.18f), r.getX(), r.getBottom(), false);
+    g.setGradientFill(gg);
+    g.fillRect(r);
+    const int W = layout_.pixel_w, H = layout_.pixel_h;
+    if (!state_.valid || W <= 0 || H <= 0 || state_.pixels.size() < size_t(W) * size_t(H)) return;
+    const float dx = r.getWidth() / float(W), dy = r.getHeight() / float(H);
+    g.setColour(argb(e.colour, 0xff1a2410));
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W;) {   // runs of dark dots, each a little smaller than its cell
+            if (!state_.pixels[size_t(y) * size_t(W) + size_t(x)]) { x++; continue; }
+            int x1 = x;
+            while (x1 < W && state_.pixels[size_t(y) * size_t(W) + size_t(x1)]) x1++;
+            g.fillRect(r.getX() + float(x) * dx + dx * 0.06f, r.getY() + float(y) * dy + dy * 0.06f, float(x1 - x) * dx - dx * 0.12f, dy * 0.88f);
+            x = x1;
+        }
 }
 
 void PanelView::paintLed(juce::Graphics& g, const E& e, uint8_t level) {

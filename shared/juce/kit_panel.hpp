@@ -1,7 +1,8 @@
 // kit::PanelView: draws a machine's hardware panel from its kit::PanelLayout (core/panel.hpp) and
 // the PanelState the host caches, and plays it: momentary keys (held while the mouse is down;
 // shift-click latches a key for chords; computer keys from PanelElement::hotkey, several at once),
-// knobs and switches bound to host parameters or panel inputs. Nothing machine-specific here.
+// knobs and switches bound to host parameters or panel inputs, endless encoders (detents as key
+// presses), a dot-matrix display. Nothing machine-specific here.
 #pragma once
 #include "kit_processor.hpp"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -45,6 +46,7 @@ private:
     void paintAlpha(juce::Graphics&, const PanelElement&);
     void paintLed(juce::Graphics&, const PanelElement&, uint8_t level);
     void paintDial(juce::Graphics&, const PanelElement&);
+    void paintPixels(juce::Graphics&, const PanelElement&);
 
     Processor& proc_;
     const PanelLayout& layout_;

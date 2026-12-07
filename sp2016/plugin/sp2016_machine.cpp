@@ -733,6 +733,7 @@ kit::Info make_info() {
     i.settings_name = "ReflecticonSP2016";
     i.rom_env = "SP2016_ROMPATH";
     i.inputs = 2;
+    i.hide_unused = true;   // the editor shows the running program's settings only
     i.tail_seconds = 60;   // fixed (shared/README.md, Tails): covers every decay step but the 100 s plate
     i.own_mix = true;      // the unit's own MIX faders blend effect and dry, per channel
     i.params = Sp2016Machine::make_info_params();

@@ -4,9 +4,20 @@
 // hardware panel; `press=` presses panel keys (decimal or 0x ids) in turn, 150 ms each, 250 ms
 // apart, with audio running, then lets 1.5 s pass and adopts what the panel set. `wait=3` plays 3 s more first; `bpm=120` plays as
 // a host at that tempo (for the Sync menus, e.g. delayASync=6). `preset=3` applies the machine's third preset
-// (1-based, after the other settings) and lists them all. `callback` acts as a host that takes the
+// (1-based, after the other settings) and lists them all. `page=1` shows the editor's second page.
+// `callback` acts as a host that takes the
 // state from inside every parameter change (CallsBack). `momentary` clicks each push button in the
 // easy controls and closes the editor at once: the parameter must be off again by then.
+// Before the shot it adopts what the unit holds, as the plugin's timer does, so sliders show it.
+//
+// <target>_editor_shot fit[=1512x900] [presets[=N]] [sweep=PARAM:FROM:TO] [wait=1] [param=value ...]: no
+// shot; instead every page with a button (Info::pages) and the hardware view, at scale 1, must fit WxH
+// points; `fit` alone is 1512x900 (a 14" MacBook Pro's 1512 x 982 screen less its menu bar, Dock and a
+// title bar; kit_editor.cpp, kMaxEditorH). It measures the editor as set; with `presets` each factory
+// preset in turn as well (`presets=5`: every 5th), 2 s of audio after each; with `sweep` it steps PARAM
+// through FROM..TO, 1 s of audio after each value (`wait` sets either time); an adopt before each
+// measurement. Prints every size; exit 1 if any is larger. With no ROMs found (an empty
+// CFFIXED_USER_HOME, say) it measures the editor a new user first sees.
 #include "kit_processor.hpp"
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -47,13 +58,23 @@ int main(int argc, char** argv) {
     FixedTempo tempo;
     double wait = 0;   // `wait=3`: seconds more of audio before the snapshot
     int preset = 0;    // `preset=3`: 1-based
+    int fitW = 0, fitH = 0;   // `fit=1512x900`
+    int presetStep = 0;       // `presets` / `presets=5`: with `fit`, every n-th factory preset as well
+    juce::String sweepId;     // `sweep=config:0:51`
+    int sweepFrom = 0, sweepTo = -1;
+    bool waitGiven = false;
     proc->setPlayHead(&tempo);
     std::unique_ptr<CallsBack> callsBack;
     bool momentary = false;
-    for (int i = 2; i < argc; i++) {
+    // the first argument is the shot's file, or `fit`
+    for (int i = argc > 1 && juce::String(argv[1]).startsWith("fit") ? 1 : 2; i < argc; i++) {
         juce::String a(argv[i]);
         if (a == "hardware") {
             proc->setHardwareMode(true);
+            continue;
+        }
+        if (a.startsWith("page=")) {   // the editor's page (Info::pages), 0-based
+            proc->editorPage = a.fromFirstOccurrenceOf("=", false, false).getIntValue();
             continue;
         }
         if (a == "momentary") {
@@ -67,6 +88,23 @@ int main(int argc, char** argv) {
         }
         if (a.startsWith("wait=")) {
             wait = a.fromFirstOccurrenceOf("=", false, false).getDoubleValue();
+            waitGiven = true;
+            continue;
+        }
+        if (a == "fit" || a.startsWith("fit=")) {
+            const auto wh = a.containsChar('=') ? a.fromFirstOccurrenceOf("=", false, false) : juce::String("1512x900");
+            fitW = wh.upToFirstOccurrenceOf("x", false, false).getIntValue();
+            fitH = wh.fromFirstOccurrenceOf("x", false, false).getIntValue();
+            continue;
+        }
+        if (a.startsWith("sweep=")) {
+            juce::StringArray t;
+            t.addTokens(a.fromFirstOccurrenceOf("=", false, false), ":", "");
+            if (t.size() == 3) sweepId = t[0], sweepFrom = t[1].getIntValue(), sweepTo = t[2].getIntValue();
+            continue;
+        }
+        if (a == "presets" || a.startsWith("presets=")) {
+            presetStep = a == "presets" ? 1 : std::max(1, a.fromFirstOccurrenceOf("=", false, false).getIntValue());
             continue;
         }
         if (a.startsWith("preset=")) {
@@ -128,7 +166,79 @@ int main(int argc, char** argv) {
         run(0.1);
     }
     proc->host().refresh_panel();
+    proc->adoptPanelSettings();   // as the plugin's timer does: the sliders follow what the unit holds
+    proc->host().sync();
+    run(0.1);
+    proc->host().refresh_panel();
     proc->host().refresh_readouts();
+    if (fitW > 0 && fitH > 0) {
+        auto* sp = sweepId.isEmpty() ? nullptr : proc->params.getParameter(sweepId);
+        if (sweepId.isNotEmpty() && !sp) {
+            std::printf("no parameter %s\n", sweepId.toRawUTF8());
+            return 2;
+        }
+        const double settle = waitGiven ? wait : 1.0;
+        int over = 0, measured = 0, tallest = 0, widest = 0;
+        juce::String tallestAt;
+        auto measure = [&](const juce::String& what) {
+            auto one = [&](const juce::String& view) {
+                proc->editorScale = 1.0f;
+                std::unique_ptr<juce::AudioProcessorEditor> e(proc->createEditor());
+                const int w = e->getWidth(), h = e->getHeight();
+                const bool ok = w <= fitW && h <= fitH;
+                std::printf("  %s %s, %s: %d x %d\n", ok ? "ok  " : "FAIL", what.toRawUTF8(), view.toRawUTF8(), w, h);
+                over += !ok;
+                measured++;
+                widest = std::max(widest, w);
+                if (h > tallest) tallest = h, tallestAt = what + ", " + view;
+            };
+            proc->setHardwareMode(false);
+            const int pages = std::max(1, int(proc->info().pages.size()));
+            for (int pg = 0; pg < pages; pg++) {
+                proc->editorPage = pg;
+                {
+                    std::unique_ptr<juce::AudioProcessorEditor> probe(proc->createEditor());
+                    if (proc->editorPage != pg) continue;   // nothing on it: the page has no button
+                }
+                one(proc->info().pages.empty() ? juce::String("easy controls")
+                                               : "page " + juce::String(proc->info().pages[size_t(pg)].label));
+            }
+            if (proc->hasPanel()) {
+                proc->setHardwareMode(true);
+                one("hardware panel");
+                proc->setHardwareMode(false);
+            }
+            proc->editorPage = 0;
+        };
+        if (!proc->host().has_machine()) std::printf("  (no machine running: %s)\n", proc->status().toRawUTF8());
+        auto adopted = [&](double seconds) {   // audio, then what the unit holds, as the plugin's timer takes it
+            proc->updateSynced();
+            proc->host().sync();
+            run(seconds);
+            proc->host().refresh_panel();
+            proc->adoptPanelSettings();
+            proc->host().sync();
+            run(0.1);
+            proc->host().refresh_panel();
+            proc->host().refresh_readouts();
+        };
+        if (!sp) measure("as set");
+        for (int v = sweepFrom; sp && v <= sweepTo; v++) {
+            sp->setValueNotifyingHost(sp->convertTo0to1(float(v)));
+            adopted(settle);
+            measure(sweepId + "=" + juce::String(v));
+        }
+        auto ps = proc->host().presets();
+        if (presetStep <= 0) ps.clear();
+        for (size_t i = 0; i < ps.size(); i += size_t(std::max(1, presetStep))) {
+            proc->applyPreset(ps[i]);
+            adopted(waitGiven ? wait : 2.0);
+            measure("preset " + juce::String(int(i) + 1) + " " + juce::String::fromUTF8(ps[i].name.c_str()));
+        }
+        std::printf("%s: %d views measured, the tallest %d pt (%s), the widest %d pt; limit %d x %d\n",
+                    over ? "FAIL" : "fit ok", measured, tallest, tallestAt.toRawUTF8(), widest, fitW, fitH);
+        return over ? 1 : 0;
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc->createEditor());
     ed->setVisible(true);
     if (const char* sc = std::getenv("KIT_SHOT_SCALE"))   // the window resized by the user

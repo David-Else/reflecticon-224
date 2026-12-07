@@ -1,5 +1,5 @@
 # Every machine's plugin: the 224 (224/juce-plugin) and the RMX16, DMX 15-80,
-# DN780, StarGate 323, QRS, SST-282 and SP2016 (the root CMake project). For macOS (AU, VST3 and the
+# DN780, StarGate 323, QRS, SST-282, SP2016 and V-Verb (the root CMake project). For macOS (AU, VST3 and the
 # standalone app), universal (Apple silicon and Intel), ad-hoc signed; for
 # Windows x64 (VST3 and the standalone app), unsigned; and for Linux x86_64
 # (VST3 and the standalone app), unsigned. One archive per machine and
@@ -19,7 +19,7 @@ env:
   JUCE_VERSION: "8.0.14"
   # The machines the root CMake project builds: folder (= CMake target prefix)
   # and the product name their bundles carry.
-  MACHINES: "rmx16:ReflecticonRMX16 dmx1580:ReflecticonDMX1580 dn780:ReflecticonDN780 sg323:ReflecticonSG323 qrs:ReflecticonQRS sst282:ReflecticonSST282 sp2016:ReflecticonSP2016"
+  MACHINES: "rmx16:ReflecticonRMX16 dmx1580:ReflecticonDMX1580 dn780:ReflecticonDN780 sg323:ReflecticonSG323 qrs:ReflecticonQRS sst282:ReflecticonSST282 sp2016:ReflecticonSP2016 vverb:ReflecticonVVerb"
 
 jobs:
   macos:
@@ -77,7 +77,7 @@ jobs:
             cp -R "build-machines/$id/${id}_artefacts/Release/AU/$product.component" ~/Library/Audio/Plug-Ins/Components/
           done
           killall -9 AudioComponentRegistrar || true
-          for code in Rx16 Dm15 Dn78 Sg32 Qr82 Ss28 Sp16; do auval -v aufx $code Rflx; done
+          for code in Rx16 Dm15 Dn78 Sg32 Qr82 Ss28 Sp16 Vv24; do auval -v aufx $code Rflx; done
 
       - name: Package
         run: |
@@ -157,6 +157,11 @@ jobs:
           targets=""
           for m in $MACHINES; do id=${m%%:*}; targets="$targets ${id}_VST3 ${id}_Standalone"; done
           cmake --build build-machines --config Release --parallel 4 --target $targets
+
+      - name: Check the V-Verb's float arithmetic under MSVC
+        run: |
+          cmake --build build-machines --config Release --target vverb_float_check
+          build-machines/vverb/Release/vverb_float_check.exe
 
       - name: Validate their VST3s
         run: |
@@ -354,12 +359,13 @@ jobs:
             | `ReflecticonQRS-…` | Reflecticon QRS | Quantec QRS: the MY (U426), SIP (U508) and DY (U633) PROM images, binary |
             | `ReflecticonSST282-…` | Reflecticon SST-282 | Ursa Major SST-282 Space Station: the U35 and U19 PROM images, binary or the published text dumps |
             | `ReflecticonSP2016-…` | Reflecticon SP2016 | Eventide SP2016: the seven program ROMs (Room/Plate, Hi Density Plate, Stereo Room, Gated Reverb, RMX Simulation +, Multi Tap Delay, Generic Reverb), 4 KB binary |
+            | `ReflecticonVVerb-…` | Reflecticon V-Verb | Behringer REV2496 v1.2: the 512 KB flash image `rev2496_1-2.bin` |
 
             Alpha builds for testing. They contain no firmware: open a plugin, choose (or drop) your own ROM files, and it remembers them. Until then it passes the audio through dry. All are by joelanders, manufacturer code `Rflx`.
 
             **Upgrading the 224 from Reflexion224:** remove the old `Reflexion224` plugin bundles before installing. The new ones carry the same plugin codes, so saved sessions open with them, and hosts get confused by two copies. Your ROM folder (`Application Support/Reflexion224`) is still used.
 
-            In the steps below, `<Name>` is the archive's product: `Reflecticon224`, `ReflecticonRMX16`, `ReflecticonDMX1580`, `ReflecticonDN780`, `ReflecticonSG323`, `ReflecticonQRS`, `ReflecticonSST282` or `ReflecticonSP2016`.
+            In the steps below, `<Name>` is the archive's product: `Reflecticon224`, `ReflecticonRMX16`, `ReflecticonDMX1580`, `ReflecticonDN780`, `ReflecticonSG323`, `ReflecticonQRS`, `ReflecticonSST282`, `ReflecticonSP2016` or `ReflecticonVVerb`.
 
             ### macOS
 

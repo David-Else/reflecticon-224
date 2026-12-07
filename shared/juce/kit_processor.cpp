@@ -3,10 +3,11 @@
 
 namespace kit {
 
-static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout(const Info& info) {
+static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout(const Info& info, const Processor* proc) {
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout l;
-    for (auto& p : info.params) {
+    for (size_t i = 0; i < info.params.size(); i++) {
+        auto& p = info.params[i];
         ParameterID id{p.id, 1};
         switch (p.kind) {
         case Param::Choice: {
@@ -16,14 +17,20 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout(const Info
             break;
         }
         case Param::Bool: l.add(std::make_unique<AudioParameterBool>(id, p.name, p.def > 0.5f)); break;
-        case Param::Int:
-            l.add(std::make_unique<AudioParameterInt>(id, p.name, int(p.min), int(p.max), int(p.def),
-                                                      AudioParameterIntAttributes().withLabel(p.unit)));
+        case Param::Int: {
+            auto a = AudioParameterIntAttributes().withLabel(p.unit);
+            if (p.soft)   // the machine's name and text for the value it holds
+                a = a.withStringFromValueFunction([proc, i](int v, int) { return proc->softText(i, float(v)); });
+            l.add(std::make_unique<AudioParameterInt>(id, p.name, int(p.min), int(p.max), int(p.def), a));
             break;
-        case Param::Float:
-            l.add(std::make_unique<AudioParameterFloat>(id, p.name, NormalisableRange<float>(p.min, p.max), p.def,
-                                                        AudioParameterFloatAttributes().withLabel(p.unit)));
+        }
+        case Param::Float: {
+            auto a = AudioParameterFloatAttributes().withLabel(p.unit);
+            if (p.soft)
+                a = a.withStringFromValueFunction([proc, i](float v, int) { return proc->softText(i, v); });
+            l.add(std::make_unique<AudioParameterFloat>(id, p.name, NormalisableRange<float>(p.min, p.max), p.def, a));
             break;
+        }
         }
     }
     // Sync menus for the times that may follow the host tempo
@@ -41,11 +48,24 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout(const Info
     return l;
 }
 
+// A soft parameter's host text: "label value" as the machine shows it while v is the value it holds,
+// else the number.
+juce::String Processor::softText(size_t i, float v) const {
+    const auto& p = type_.info.params[i];
+    const auto num = p.kind == Param::Int ? juce::String(juce::roundToInt(v)) : juce::String(v, 3);
+    const auto* now = host_ ? params.getRawParameterValue(p.id) : nullptr;
+    if (!now || std::abs(now->load() - v) > 1e-4f * std::max(1.0f, p.max - p.min)) return num;
+    auto [text, label] = host_->readout(i);
+    const auto t = juce::String(text).trim(), l = juce::String(label).trim();
+    if (t.isEmpty()) return num;
+    return l.isEmpty() ? t : l + " " + t;
+}
+
 Processor::Processor(const MachineType& type)
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      params(*this, nullptr, "params", makeLayout(type.info)), type_(type) {
+      params(*this, nullptr, "params", makeLayout(type.info, this)), type_(type) {
     std::vector<const std::atomic<float>*> raw;
     for (size_t i = 0; i < type_.info.params.size(); i++) {
         auto& p = type_.info.params[i];
@@ -326,6 +346,7 @@ void Processor::getStateInformation(juce::MemoryBlock& destData) {
     juce::ValueTree t(juce::Identifier(type_.info.state_tag));
     t.setProperty("version", 1, nullptr);
     t.setProperty("editorScale", editorScale, nullptr);
+    if (!type_.info.pages.empty()) t.setProperty("editorPage", editorPage, nullptr);
     if (bpm_.load() > 0) t.setProperty("bpm", bpm_.load(), nullptr);   // synced times are right at load
     t.setProperty("roms", romPaths_.joinIntoString("\n"), nullptr);
     if (hasPanel()) {
@@ -347,6 +368,7 @@ void Processor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto p = t.getChildWithName(params.state.getType()); p.isValid()) params.replaceState(p);
     if (t.hasProperty("bpm") && bpm_.load() <= 0) bpm_.store(double(t.getProperty("bpm")));
     if (t.hasProperty("editorScale")) editorScale = std::clamp(float(t.getProperty("editorScale")), 0.5f, 3.0f);
+    if (t.hasProperty("editorPage")) editorPage = std::clamp(int(t.getProperty("editorPage")), 0, std::max(0, int(type_.info.pages.size()) - 1));
     if (hasPanel()) {
         hardware_ = t.getProperty("editor").toString() == "hardware";
         if (auto in = t.getChildWithName("panelInputs"); in.isValid())

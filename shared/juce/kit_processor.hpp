@@ -45,6 +45,8 @@ public:
     juce::AudioProcessorValueTreeState params;
     const Info& info() const { return type_.info; }
     Host& host() { return *host_; }
+    // A Param::soft parameter's host text for plain value v (any thread but the audio thread).
+    juce::String softText(size_t i, float v) const;
     // Files or folders; boots on success and remembers the paths for new instances.
     void loadRoms(const juce::StringArray& paths);
     juce::String status() const { return status_; }
@@ -56,6 +58,7 @@ public:
     bool hasPanel() const { return !type_.info.panel.empty(); }
     bool hardwareMode() const { return hasPanel() && hardware_; }
     float editorScale = 1.0f;   // the editor window's size against its native layout (saved)
+    int editorPage = 0;         // the editor's page (Info::pages; saved)
     void setHardwareMode(bool on) { hardware_ = on; }
     // Take settings the panel put the machine in into the host parameters (PanelState::adopt).
     // Called by the timer; public for tools that run without a message loop.

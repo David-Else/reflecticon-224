@@ -357,6 +357,7 @@ int main(int argc, char** argv) {
 
     std::printf("5. host checks\n");
     fails += kit_test::run_host_checks(t, roms, Room, 5.0f, 0.0);
+    fails += kit_test::run_names_check(t, roms, 0.05);   // settings whose values are names are lists
     fails += kit_test::run_panel_adopt_check(t, roms, 2 * qrsplug::PRoom + 2, Room);
     fails += kit_test::run_panel_override_check(t, roms, 2 * qrsplug::PRoom + 2, Room, 0.0f);
     fails += kit_test::run_tail_check(t, roms, {{"largest room, 10 s", {6, 60, 5, 5}},

@@ -276,6 +276,7 @@ int main(int argc, char** argv) {
 
     std::printf("5. host checks\n");
     fails += kit_test::run_host_checks(t, roms, Program, 6.0f, 0.0);
+    fails += kit_test::run_names_check(t, roms, 0.05);   // settings whose values are names are lists
     fails += kit_test::run_panel_adopt_check(t, roms, sst282plug::KeyProgram1 + 2, Program);
     fails += kit_test::run_panel_override_check(t, roms, sst282plug::KeyProgram1 + 2, Program, 9.0f);
     fails += kit_test::run_tail_check(t, roms, {{"full feedback, a room", {1, 0, 0, 0, 1, 1, 1, 1, 1.0f}},

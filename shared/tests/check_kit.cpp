@@ -155,6 +155,19 @@ int main(int argc, char** argv) {
                                                          std::to_string(20 * std::log10(std::max(late, 1e-12f) / first)) + " dB)");
     }
 
+    {
+        std::printf("-- what reads as names (the \"names\" check)\n");
+        using kit_test::readouts_are_names;
+        check(readouts_are_names({"00 Large Hall", "02 Versatile Hall", "14 Rock Gtr Setup", "37 Small Room", "51 Gated Snare"}),
+              "programs with their numbers in front are names");
+        check(readouts_are_names({"Off", "On"}) && readouts_are_names({"Sine", "Triangle", "Square"}), "words are names");
+        check(!readouts_are_names({"Off", "1 ms", "120 ms", "900 ms", "1.2 sec", "2.5 sec"}), "times with an Off are numbers");
+        check(!readouts_are_names({"-60.0 dB", "-12.5 dB", "0.0 dB", "+8.2 dB"}) && !readouts_are_names({"20 Hz", "1.2 kHz", "16 kHz"}),
+              "levels and frequencies are numbers");
+        check(!readouts_are_names({"L30", "C", "R30"}) && !readouts_are_names({"1/4", "1/8 dotted", "1/8 triplet"}),
+              "pans and note values are numbers");
+    }
+
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }
