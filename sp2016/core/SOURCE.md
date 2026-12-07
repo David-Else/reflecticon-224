@@ -51,3 +51,13 @@ there), and copied:
 - Multi Tap Delay: taps, last tap, envelope, spacing and the two pre-delays as knobs.
 - then: Gated Reverb's decay (a handler segment ended one statement early), three Stereo Room
   segment ends, Generic Reverb (an unrun handler, and XPROD rows scaled 128x too hard).
+
+## Documents, dumps and thanks
+
+- **Eventide**: Hoge and Agnello, "A Low-Cost Development System for Digital Audio Signal
+  Processing", ICMC 1985 (on Eventide's SP2016 page as the "SP2016 Conference Sheet"). Its ALU opcode table
+  and instruction fields are what the datapath in `sp2016.cpp` (from the project's `tools/sim9.py`) decodes
+  the program ROMs' microcode with. The owner's manual is Eventide's too.
+- **oldgearguy.com** (https://oldgearguy.com/Eventide/SP2016_programs.html) keeps the program ROM dumps and
+  program sheets the machine was developed with, some credited there to WF Santana; DBWBP's archive holds the
+  same set. None of their bytes are here.

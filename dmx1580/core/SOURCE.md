@@ -37,3 +37,12 @@ Checked after the copy (2026-11-12, `dx1580_check_machine`):
 
 The keypad facts the driver relies on (probed on this core, 2026-11-12) are in the DMX project's note
 `notes/2026-11-12-0300-kit-port.md`.
+
+## Documents, dumps and thanks
+
+- **DBWBP** (https://dbwbp.com/index.php/9-misc/37-synth-eprom-dumps) keeps the DMX 15-80 EPROM dumps,
+  credited there to Danny McAuliffe. The hashes and ROM 3's repair masks in `core/patches.txt` are for that
+  dump; none of its bytes are here.
+- **GroupDIY**: the service schematics the netlists were transcribed from were posted by "Walrus"
+  (https://groupdiy.com/threads/ams-service-manuals-rmx16-dmx15.76806/, 2021) and again by gyraf (thread
+  48432, 2023).

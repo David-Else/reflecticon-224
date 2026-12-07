@@ -4,7 +4,9 @@
     python3 tests/exercisers.py           # TST8080, 8080PRE, CPUTEST (seconds)
     python3 tests/exercisers.py --full    # and 8080EXM (about 95 s)
 
-The test programs are not in this repository. They are fetched once from
+The test programs are not in this repository: TST8080 (Microcosm Associates, 1980), CPUTEST
+(SuperSoft Associates, 1981), and 8080PRE and 8080EXM (Ian Bartholomew's 8080 adaptation of
+Frank Cringle's Z80 exerciser). They are fetched once from
 github.com/superzazu/8080 at a pinned commit into refs/cpu_tests/ and checked
 by SHA-256. Each must run to completion with exactly its published number of
 clock states and print no ERROR.

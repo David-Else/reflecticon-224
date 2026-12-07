@@ -7,7 +7,7 @@ Copied on 2026-11-12 from the private RMX16 project (`~/code/00-ams-dmx`), commi
 |---|---|---|
 | `core/host/machine.h`, `frontpanel.h`, `usart.h`, `dsp.h` | `emu/host/` | none |
 | `core/i8085-cycle/i8085.h` + `LICENSE-*` | `emu/i8085-cycle/` | none (our cycle-stepped 8085; floooh zlib and m8080 MIT notices) |
-| `core/vendor/chips/i8255.h` + `LICENSE` | `emu/vendor/chips/` | none (floooh, zlib licence) |
+| `core/vendor/chips/i8255.h` + `LICENSE` + `README.md` | `emu/vendor/chips/` | none (floooh, zlib licence; commit in the README) |
 | `core/rmx16_core.c` / `.h` | `emu/web/web.c` (the same role) | new: a C API so the C++ side never includes the C headers |
 | `core/engine.hpp` | — | new: the kit's rate bridge, the key driver, the display read-back |
 
@@ -30,3 +30,11 @@ What the emulator models and how it compares with a real unit stays in the RMX16
 
 The parameter table in `rmx16_machine.cpp` comes from the 2026-11-12 measurements: predelay
 maxima by keypad search, which programs have LF/HF, and the factory values.
+
+## Documents and thanks
+
+- The RMX16 service manual from vintagesynthparts.com
+  (https://vintagesynthparts.com/wp-content/uploads/2018/01/AMS-RMX16-Service-Manual.pdf) and the user
+  manual from Barry Rudolph's recall library (https://www.barryrudolph.com/recall/manuals/ams_neve_rmx_16.pdf).
+- The DMX 15-80 service schematics (the RMX16 shares its chassis and boards), posted on GroupDIY by "Walrus"
+  (https://groupdiy.com/threads/ams-service-manuals-rmx16-dmx15.76806/, 2021) and gyraf (thread 48432).

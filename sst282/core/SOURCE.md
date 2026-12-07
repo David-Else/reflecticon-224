@@ -19,7 +19,8 @@ The timing PROM (U15) is not needed: the model takes its frame timing from the g
 
 Either form is accepted:
 - binary images;
-- the text dumps they were first published as (obsoletetechnology, 2017: `romMemory_DM74S471_12_1_MOM1_U35_2.txt` and `romMemory_DM74S288_2_7_ADS1_32byte.txt`). These are read into bytes at boot.
+- the text dumps they were first published as (obsoletetechnology, 2017,
+  https://obsoletetechnology.wordpress.com/projects/ursa-major-sst282-prom-data-dump/: `romMemory_DM74S471_12_1_MOM1_U35_2.txt` and `romMemory_DM74S288_2_7_ADS1_32byte.txt`). These are read into bytes at boot.
 
 ## Checked after the copy (2026-11-28)
 

@@ -37,3 +37,12 @@ How the C++ core compares with the Python model is in the project's note
   `inputLevel` and `hfDecay` are new ids (the old `input` was dB, the old `hfEq` ran the other way).
 - The core still matches the project's `cpp/run.cpp` (`-ffp-contract=off`) byte for byte on 1 s of noise;
   `sg323_check_machine` all passed; pluginval strictness 10 (VST3, GUI tests skipped) SUCCESS.
+
+## Documents, dumps and thanks
+
+- **Robert "ravettel"** (https://github.com/ravettel/UrsaMajorStargate323, MIT): the six PROM dumps the
+  plugin's hash table names come from his repository. The service and owner's manuals the netlists were
+  transcribed from came from its history; he took them down to spare the Ursa Major brand, so they are
+  neither linked nor included here. His LTspice reading of sheet 9 matched our transcription on every value
+  but R90, and his 2.61K (the schematic's value; the parts list says 2.37k) is the value used. His C and
+  Logisim models were cross-checks.

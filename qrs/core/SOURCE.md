@@ -160,3 +160,9 @@ record through `qrs::record_settings`, gate-checked against the COP's microcode.
 - **DY bit 0 is timing-sensitive** in the gate sim. The rule the model uses holds at nominal and slow
   memory timing. Near the read path's edge (just over one 48.8 ns clock), about 23 % of words take a
   different bit 0. That is ±1 LSB before level scaling, and an open hardware question.
+
+## Documents and thanks
+
+- **Florian Anwander** hosts the owner's manual and the service schematics
+  (https://www.florian-anwander.de/quantec_qrs/) that the netlists were transcribed from and the panel was
+  drawn from.
