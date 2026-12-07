@@ -15,7 +15,7 @@
 // the keys already holds them, and they are not typed back; one whose keys only ask for a setting
 // gets it back through set_params() (Machine::adopt_through_params).
 //
-// Coordinates are millimetres from the panel's top-left corner (a 19" 2U face is 483 x 88.9).
+// Coordinates are millimetres from the panel's top-left corner (a 19" 2U face is 483 x 88.9, 1U 483 x 44.45).
 #pragma once
 #include <array>
 #include <atomic>
@@ -40,6 +40,7 @@ struct PanelElement {
                   // `style` = KeyStyle, `hotkey` = computer keys that press it
         Led,      // an indicator: `id` = index into PanelState::leds, `colour` = its lit colour.
                   // An LED the emulation does not drive has id -1 and is drawn dark.
+                  // `style` = LedStyle: round, or a bar filling w x h
         Digit,    // a 7-segment digit: `id` = index into PanelState::digits, `style` = DigitStyle,
                   // `size` = segment width in units of a 12 x 18 cell (0 = 1.55)
         Alpha,    // alphanumeric characters: `id` = first index into PanelState::alpha, `count` chars.
@@ -65,6 +66,7 @@ struct PanelElement {
     };
     enum Justify { Centre = 0, Left = 1, Right = 2 };
     enum KeyStyle { DarkSquare = 0, KeypadCream = 1, LightSquare = 2, ColourSquare = 3 };
+    enum LedStyle { LedRound = 0, LedBar = 1 };
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
     enum DialStyle { DialTop = 0, Dial300 = 1 };   // DialTop: 0 near 12 o'clock over 288 degrees (the AMS
                                                    // knobs); Dial300: the usual pot, 7 to 5 o'clock
@@ -92,6 +94,7 @@ struct PanelLayout {
     float width = 0, height = 0;   // mm
     uint32_t face = 0xff141414;    // panel colour
     uint32_t ink = 0xffd8d8d0;     // printed legends and frames
+    float px_per_mm = 0;           // the editor's scale for this panel at its natural size (0 = the kit's 2.4)
     int legend_weight = 500;       // the printed legends' font weight (CSS: 500 medium, 700 bold); key caps stay medium
     std::vector<PanelElement> elements;
     std::vector<PanelInput> inputs;

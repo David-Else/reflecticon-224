@@ -150,7 +150,20 @@ public:
         if (led_) {
             const float d = led_->w * s;
             const float cx = (led_->x + led_->w / 2 - e_.x) * s, cy = (led_->y + led_->h / 2 - e_.y) * s + (down || driver ? 0.35f * s : 0.0f);
-            auto lr = juce::Rectangle<float>(d, d).withCentre({cx, cy});
+            auto lr = juce::Rectangle<float>(d, led_->style == E::LedBar ? led_->h * s : d).withCentre({cx, cy});
+            if (led_->style == E::LedBar) {   // a bar set into the cap
+                const float lvb = v_.ledLevel(led_->id) / 255.0f;
+                const auto colb = argb(led_->colour, 0xffff2a1a);
+                g.setColour(juce::Colour(0xff050505));
+                g.fillRoundedRectangle(lr.expanded(0.2f * s), 0.2f * s);
+                g.setColour(colb.withMultipliedBrightness(0.2f + 0.8f * lvb).withMultipliedSaturation(0.6f + 0.4f * lvb));
+                g.fillRoundedRectangle(lr, 0.2f * s);
+                if (lvb > 0) {
+                    g.setColour(colb.withAlpha(0.25f * lvb));
+                    g.fillRoundedRectangle(lr.expanded(lr.getHeight() * 0.6f), lr.getHeight() * 0.6f);
+                }
+                return;
+            }
             const float lv = v_.ledLevel(led_->id) / 255.0f;
             const auto col = argb(led_->colour, 0xffff2a1a);
             g.setColour(juce::Colour(0xff1a0000));
@@ -370,7 +383,7 @@ public:
     }
     void paint(juce::Graphics& g) override {
         auto r = getLocalBounds().toFloat().reduced(1.0f);
-        const float d = std::min(r.getWidth(), r.getHeight());
+        const float d = std::min(r.getWidth(), r.getHeight()) / 1.1f;   // room for the shadow under it
         r = r.withSizeKeepingCentre(d, d);
         const auto c = r.getCentre();
         const auto col = argb(e_.colour, 0xff1c1c1c);
@@ -704,6 +717,20 @@ void PanelView::paintLed(juce::Graphics& g, const E& e, uint8_t level) {
     auto r = mm(e.x, e.y, e.w, e.h);
     const auto col = argb(e.colour, 0xffff2a1a);
     const float lv = level / 255.0f;
+    if (e.style == E::LedBar) {   // a bar: its lens fills the rectangle
+        const float c = 0.25f * s;
+        g.setColour(juce::Colour(0xff080808));
+        g.fillRoundedRectangle(r.expanded(0.25f * s), c);
+        g.setColour(col.withMultipliedBrightness(0.22f + 0.78f * lv).withMultipliedSaturation(0.6f + 0.4f * lv));
+        g.fillRoundedRectangle(r, c);
+        if (lv > 0) {
+            g.setColour(col.withAlpha(0.22f * lv));
+            g.fillRoundedRectangle(r.expanded(r.getHeight() * 0.6f), r.getHeight() * 0.6f);
+            g.setColour(juce::Colours::white.withAlpha(0.35f * lv));
+            g.fillRoundedRectangle(r.reduced(r.getWidth() * 0.12f, r.getHeight() * 0.3f).translated(0.0f, -r.getHeight() * 0.12f), c);
+        }
+        return;
+    }
     g.setColour(juce::Colour(0xff080808));
     g.fillEllipse(r.expanded(0.35f * s));
     // unlit: the coloured lens, dim; lit: bright, with a glow and a highlight

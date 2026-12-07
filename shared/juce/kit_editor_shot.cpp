@@ -5,6 +5,7 @@
 // apart, with audio running, then lets 1.5 s pass and adopts what the panel set. `wait=3` plays 3 s more first; `bpm=120` plays as
 // a host at that tempo (for the Sync menus, e.g. delayASync=6). `preset=3` applies the machine's third preset
 // (1-based, after the other settings) and lists them all. `page=1` shows the editor's second page.
+// `level=1` plays the test tone (left input) at full scale instead of 0.1, for the meters.
 // `callback` acts as a host that takes the
 // state from inside every parameter change (CallsBack). `momentary` clicks each push button in the
 // easy controls and closes the editor at once: the parameter must be off again by then.
@@ -63,6 +64,7 @@ int main(int argc, char** argv) {
     juce::String sweepId;     // `sweep=config:0:51`
     int sweepFrom = 0, sweepTo = -1;
     bool waitGiven = false;
+    float level = 0.1f;       // `level=1`: the test tone's peak
     proc->setPlayHead(&tempo);
     std::unique_ptr<CallsBack> callsBack;
     bool momentary = false;
@@ -84,6 +86,10 @@ int main(int argc, char** argv) {
         if (a == "callback") {
             callsBack = std::make_unique<CallsBack>(*proc);
             proc->addListener(callsBack.get());
+            continue;
+        }
+        if (a.startsWith("level=")) {   // the test tone's peak (1 = full scale; left input only)
+            level = a.fromFirstOccurrenceOf("=", false, false).getFloatValue();
             continue;
         }
         if (a.startsWith("wait=")) {
@@ -128,7 +134,7 @@ int main(int argc, char** argv) {
     juce::MidiBuffer midi;
     auto run = [&](double seconds) {
         for (int k = 0; k < int(seconds * 48000 / 512) + 1; k++) {
-            for (int i = 0; i < 512; i++) buf.setSample(0, i, 0.1f * std::sin(float(i) * 0.05f)), buf.setSample(1, i, 0.f);
+            for (int i = 0; i < 512; i++) buf.setSample(0, i, level * std::sin(float(i) * 0.05f)), buf.setSample(1, i, 0.f);
             proc->processBlock(buf, midi);
         }
     };

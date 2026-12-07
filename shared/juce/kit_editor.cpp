@@ -10,6 +10,7 @@ constexpr int kW = 560, kRowH = 30, kPad = 16, kNameW = 150, kReadW = 130;
 constexpr int kBoxW = 520, kGap = 16, kBoxHead = 28, kBoxFoot = 8, kBoxNameW = 104, kBoxInset = 10, kSubH = 18;
 constexpr int kSoftNameW = 170;   // the name column of a box with soft rows: the machine's names are longer
 constexpr float kPanelPxPerMm = 2.4f;   // the hardware panel's scale (a 19" face is ~1160 px)
+float panelScale(const kit::PanelLayout& L) { return L.px_per_mm > 0 ? L.px_per_mm : kPanelPxPerMm; }   // a 1U panel asks for more
 constexpr int kPagesH = 30, kPageW = 120;   // the page buttons (Info::pages)
 // The tallest an easy-controls window may be, in points: a 14-inch MacBook Pro's screen (1512 x
 // 982) shows 947 below the menu bar, and a plugin window's title bar takes about 28 of that; 900
@@ -261,7 +262,7 @@ void Editor::setPage(int page) {
 void Editor::layoutSize() {
     if (proc_.hardwareMode()) {
         const auto& L = proc_.info().panel;
-        const int w = int(std::lround(L.width * kPanelPxPerMm)), h = int(std::lround(L.height * kPanelPxPerMm));
+        const int w = int(std::lround(L.width * panelScale(L))), h = int(std::lround(L.height * panelScale(L)));
         nativeW_ = w + 2 * kPad;
         nativeH_ = kPad + 30 + 8 + h + 12 + 28 + 8 + 20 + kPad;
     } else {
@@ -529,7 +530,7 @@ void Editor::layoutNative() {
     if (proc_.hardwareMode() && panelView_) {
         b.removeFromTop(8);
         const auto& L = proc_.info().panel;
-        panelView_->setBounds(b.removeFromTop(int(std::lround(L.height * kPanelPxPerMm))).withWidth(int(std::lround(L.width * kPanelPxPerMm))));
+        panelView_->setBounds(b.removeFromTop(int(std::lround(L.height * panelScale(L)))).withWidth(int(std::lround(L.width * panelScale(L)))));
         b.removeFromTop(12);
         auto bar = b.removeFromTop(28);
         if (romsShown_) {

@@ -146,6 +146,13 @@ export class Panel {
   }
 
   led(parent, e) {
+    if (e.style === 1) {   // a bar: its lens fills the rectangle
+      el('rect', { x: e.x - 0.25, y: e.y - 0.25, width: e.w + 0.5, height: e.h + 0.5, rx: 0.25, fill: '#080808' }, parent);
+      const g = el('g', { class: 'led', style: `--c:${hex(e.colour, 0xff2a1a)}` }, parent);
+      el('rect', { x: e.x - e.h * 0.6, y: e.y - e.h * 0.6, width: e.w + e.h * 1.2, height: e.h * 2.2, rx: e.h * 0.6, class: 'glow' }, g);
+      el('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 0.25, class: 'lens' }, g);
+      return g;
+    }
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2, r = e.w / 2;
     el('circle', { cx, cy, r: r + 0.35, fill: '#080808' }, parent);
     const g = el('g', { class: 'led', style: `--c:${hex(e.colour, 0xff2a1a)}` }, parent);
