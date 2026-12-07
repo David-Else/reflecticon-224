@@ -5,8 +5,8 @@
 //                               web/tests/node_check.mjs stub DIR)
 //   1. ROM recognition by name; a missing ROM is refused;
 //   2. the kit's checks every machine runs (host_checks.hpp run_standard_checks), on the test machine;
-//   3. what only the test machine shows: a key's setting the host overrode, and its own tail following
-//      a change.
+//   3. what only the test machine shows: a key's setting the host overrode, a host that calls back
+//      into the plugin while it adopts a panel setting, and its own tail following a change.
 #define KIT_COUNT_ALLOCATIONS
 #include "stub/plugin/stub_machine.hpp"
 #include "host_checks.hpp"
@@ -14,6 +14,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <memory>
+#include <thread>
 
 int main(int argc, char** argv) {
     using namespace stubplug;
@@ -75,6 +77,52 @@ int main(int argc, char** argv) {
         kit_test::adopt(*h, p);
         check(std::lround(p.v[Time].load()) == 0, "the next press starts from the host's value: time " +
                                                       std::to_string(std::lround(p.v[Time].load())));
+    }
+
+    std::printf("   adopting with a host that calls back\n");
+    {
+        // The plugin adopts a panel setting by writing the parameters through the host
+        // (setValueNotifyingHost, change gestures), and a host may call straight back into the
+        // plugin from there, e.g. for its state (REAPER is reported to take it on parameter changes,
+        // for its undo), which reaches Host::machine_state(). That must not wait for adopt() itself
+        // (it hung for good on the old code). Nor may the worker take a half-written set meanwhile.
+        kit_test::Params p(t.info);
+        kit::Host* hp = nullptr;
+        kit_test::render(t, roms, p, 48000, 0.2, [](int) { return 256; }, &hp);
+        std::unique_ptr<kit::Host> h(hp);
+        kit_test::press(*h, {KeyMute});
+        auto done = std::make_shared<std::atomic<int>>(0);
+        uint64_t during = 0;
+        std::thread msg([&, done] {
+            const auto ps = h->panel();
+            h->adopt([&] {
+                const uint64_t u0 = h->param_updates();
+                for (size_t i = 0; i < ps.adopt.size() && i < p.v.size(); i++) {
+                    if (std::isnan(ps.adopt[i])) continue;
+                    p.v[i].store(ps.adopt[i]);
+                    // the host, called back on this thread
+                    (void)h->machine_state();
+                    (void)h->presets();
+                    (void)h->has_machine();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));   // ten worker polls
+                }
+                during = h->param_updates() - u0;
+            });
+            done->store(1);
+        });
+        for (int i = 0; i < 300 && !done->load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!done->load()) {
+            check(false, "a host calling back into the plugin while it adopts a panel setting: still stuck after 3 s");
+            std::printf("%d FAILED\n", fails);
+            std::fflush(stdout);
+            std::_Exit(1);   // the stuck thread cannot be joined
+        }
+        msg.join();
+        check(true, "a host calling back into the plugin while it adopts a panel setting does not hang it");
+        check(during == 0, "the worker takes nothing while the parameters are being written (" + std::to_string(during) +
+                               " updates)");
+        kit_test::run_audio(*h, 0.1);
+        check(h->readouts().param[Mute] == "muted", "and the setting is taken once written: mute " + h->readouts().param[Mute]);
     }
 
     std::printf("   the tail\n");

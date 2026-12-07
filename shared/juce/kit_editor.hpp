@@ -33,11 +33,45 @@ private:
     int columns() const { return std::min(2, int(groups_.size())); }
     std::vector<int> groupCounts(int& shared) const;
 
+    // A momentary parameter's button: on while held, and for at least half a second (a click still
+    // does the job). The release is owned here, so one still due, or a button still held, when the
+    // editor closes happens then: not later, on a parameter that may be gone with the plugin.
+    struct Momentary : juce::Timer {
+        juce::AudioProcessorParameter* param = nullptr;
+        juce::uint32 pressedAt = 0;   // while held
+        bool on = false;              // its change gesture is open
+        void down() {
+            if (on || param->getValue() >= 0.5f) return;
+            on = true;
+            pressedAt = juce::jmax(juce::uint32(1), juce::Time::getMillisecondCounter());
+            param->beginChangeGesture();
+            param->setValueNotifyingHost(1.0f);
+        }
+        void up() {
+            if (!on || !pressedAt) return;
+            const auto held = juce::Time::getMillisecondCounter() - pressedAt;
+            pressedAt = 0;
+            if (held >= 500) finish();
+            else startTimer(int(500 - held));
+        }
+        void finish() {
+            stopTimer();
+            if (!on) return;
+            on = false;
+            pressedAt = 0;
+            param->setValueNotifyingHost(0.0f);
+            param->endChangeGesture();
+        }
+        void timerCallback() override { finish(); }
+        ~Momentary() override { finish(); }
+    };
+
     struct Row {
         juce::Label name, readout;
         std::unique_ptr<juce::Slider> slider;
         std::unique_ptr<juce::ComboBox> combo;
         std::unique_ptr<juce::ToggleButton> toggle;
+        std::unique_ptr<Momentary> momentary;     // push's parameter (outlives push, whose callback uses it)
         std::unique_ptr<juce::TextButton> push;   // Param::momentary
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> sa;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ca;
@@ -46,6 +80,7 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> syncA;
         int group = -1;   // index in groups_, or -1: the shared controls under the boxes
         int pos = 0;      // order in its box (Param::group_pos)
+        bool nameDim = false, controlDim = false;   // drawn dimmed: unused by the program, or tempo-synced
         juce::Component* control() const {
             return slider ? (juce::Component*)slider.get()
                    : combo ? (juce::Component*)combo.get()

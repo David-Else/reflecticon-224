@@ -1,9 +1,10 @@
 // kit::Host: the thread plumbing every machine plugin needs, JUCE-free so tests drive it the way
 // a plugin does.
 //
-//   message thread   install() a booted machine; prepare() (audio stopped); readouts(), latency();
-//                    panel_key(), panel_input(), panel() for a hardware panel (never blocks on the
-//                    machine: keys and inputs are queued for the worker, the panel is a cached copy)
+//   message thread   install() a booted machine; prepare() (audio stopped); readouts(), latency(),
+//                    has_machine(); panel_key(), panel_input(), panel() for a hardware panel (never
+//                    blocks on the machine: keys and inputs are queued for the worker, the panel is
+//                    a cached copy); adopt() (calls the host with no lock held)
 //   worker thread    prepares installed machines, applies parameter changes (polled every ~2 ms
 //                    from the bound atomics), hands panel keys and inputs to the machine, refreshes
 //                    readouts and the panel state, frees retired machines
@@ -57,6 +58,7 @@ public:
         std::lock_guard<std::mutex> g(control_);
         if (!m) return;
         control_machine_ = m.get();
+        has_machine_.store(true, std::memory_order_release);
         {
             std::lock_guard<std::mutex> q(queue_m_);
             for (auto& in : inputs_) control_machine_->panel_input(in.id, in.value);
@@ -85,10 +87,8 @@ public:
             latency_.store(current_->latency());
         }
     }
-    bool has_machine() const {
-        std::lock_guard<std::mutex> g(control_);
-        return control_machine_ != nullptr;
-    }
+    // Any thread, without waiting (the editor asks it 30 times a second).
+    bool has_machine() const { return has_machine_.load(std::memory_order_acquire); }
     long latency() const { return latency_.load(); }
     // The machine's tail in its current settings (Machine::tail_seconds), read after each change;
     // negative when the machine gives none. Any thread.
@@ -147,14 +147,29 @@ public:
         return panel_;
     }
     // Take settings from the panel (PanelState::adopt) into the host parameters: `write` sets them
-    // (on this thread, e.g. through the plugin's parameter objects) while the worker is held off.
-    // A machine that already holds them is not asked to type them back: what was written becomes
-    // the applied set. A machine that takes panel settings through its parameters
+    // (on this thread, e.g. through the plugin's parameter objects) while the worker leaves the
+    // parameters alone. A machine that already holds them is not asked to type them back: what was
+    // written becomes the applied set. A machine that takes panel settings through its parameters
     // (Machine::adopt_through_params) gets them now.
+    // control_ is not held across write(): a plugin's write calls the host (setValueNotifyingHost,
+    // change gestures), and a host may call straight back into the plugin from there, e.g. for the
+    // state (machine_state()); REAPER is reported to take it on parameter changes for its undo.
+    // Holding it then would hang the plugin for good.
     template <class F>
     void adopt(F&& write) {
-        std::lock_guard<std::mutex> g(control_);
-        write();
+        {
+            std::lock_guard<std::mutex> g(control_);
+            adopting_++;
+        }
+        try {
+            write();
+        } catch (...) {
+            std::lock_guard<std::mutex> g(control_);
+            adopting_--;
+            throw;
+        }
+        std::lock_guard<std::mutex> g(control_);   // held from here on: the worker sees the set as applied
+        if (--adopting_) return;   // adopt() called back from inside write(): the outer one finishes
         if (control_machine_ && control_machine_->adopt_through_params()) {
             apply(false);
             return;
@@ -213,6 +228,7 @@ private:
     // control_ held
     void apply(bool force) {
         if (!control_machine_) return;
+        if (adopting_ && !force) return;   // adopt() is writing them: it takes the finished set
         for (size_t i = 0; i < scratch_.size(); i++) scratch_[i] = values_[i]->load(std::memory_order_relaxed);
         if (!force && scratch_ == applied_) return;   // the poll: no allocation unless something changed
         applied_ = scratch_;
@@ -278,6 +294,8 @@ private:
 
     mutable std::mutex control_;         // every call into a machine's control side
     Machine* control_machine_ = nullptr; // the newest installed (control side)
+    std::atomic<bool> has_machine_{false};
+    int adopting_ = 0;                   // adopt() calls writing parameters now (control_ guards it)
     std::unique_ptr<Machine> staged_;    // installed before the rate was known
     int rate_ = 0, block_ = 512, ticks_ = 0;
     std::vector<float> scratch_, applied_;
