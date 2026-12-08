@@ -162,6 +162,11 @@ uint32_t Core::ld_slow(uint32_t a)
         if (mode1_eff & SSE) v = (uint32_t)(int32_t)(int16_t)v;
         return v;
     }
+    // normal-word addresses past either block's 0.5 Mbit (0x44000..0x4FFFF, 0x54000..0x7FFFF):
+    // the manual does not say what a read there returns. The V-Verb's chorus reaches them (a
+    // modulated delay read whose offset overruns its circular buffer; SOURCE.md A7), so they
+    // read 0 rather than stop the DSP.
+    if ((a >= 0x44000u && a < 0x50000u) || (a >= 0x54000u && a < 0x80000u)) return 0;
     fail(std::string("load from ") + space_name(a) + " address " + hx(a) + " not modelled");
 }
 

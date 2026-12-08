@@ -15,7 +15,7 @@
 //   7. engine A's settings by NRPN: read back from the firmware, set from the host, clamped by the
 //      algorithm, adopted after a memory load and a panel edit, kept through a session, heard;
 //   8. CPU use at 48 and 96 kHz, translated and interpreted.
-// --quick leaves out 4; --host-flow runs 9 alone; --loads 2b alone; --latency the kit's latency check alone.
+// --quick leaves out 4; --host-flow runs 9 alone; --loads 2b alone; --overrun 2d alone; --latency the kit's latency check alone.
 //   9. through kit::Host as the plugin drives it: a memory chosen after an adoption, a combi's loads,
 //      an edit under a combi, a session saved under a combi.
 #define KIT_COUNT_ALLOCATIONS
@@ -254,6 +254,40 @@ int main(int argc, char** argv) {
         for (auto& [k, w] : wrong) why += "; " + w;
         check(wrong.empty(), std::to_string(settings) + " settings over 14 algorithms (" + std::to_string(seen.size()) + " NRPN numbers), " +
                                  std::to_string(lists) + " of them mostly words: every one of those is a list (a few stepped numbers, Xover's slopes, are lists too)" + why);
+    };
+    // 2d, also alone with --overrun: the chorus (77 and 182 most often) reads past its delay line at
+    // its LFO's peak, at addresses the manual leaves undefined (core/SOURCE.md A7). Here memory 77
+    // does so 68 s after it is chosen (before A7 the DSP stopped there, silent from then on). 75 s
+    // of noise on A translated and on B interpreted: the DSP keeps running and the output is not silent.
+    auto overrun = [&] {
+        std::printf("2d. the chorus's read past its delay line (A7): the DSP keeps running\n");
+        std::string got;
+        bool all = true;
+        const double sec = 75.0;
+        for (int engine = 0; engine < 2; engine++) {
+            const bool interp = engine == 1;
+            vverbplug::set_interpreted(interp);
+            auto v = defaults(t);
+            v[engine ? ProgB : ProgA] = 77;
+            std::string status;
+            double stopped = -1;
+            auto out = run(t, roms, 48000, v, sec, [&](int k, kit::Machine& mm, std::vector<float>&) {
+                if (k % 94 == 0 || k == int(sec * 48000 / 512) - 1) {   // about once a second
+                    status = mm.readouts().status;
+                    if (!status.empty() && stopped < 0) stopped = k * 512.0 / 48000;
+                }
+                return false;
+            });
+            double e = 0;
+            for (size_t i = out.size() / 2; i < out.size(); i++) e += double(out[i]) * out[i];
+            all = all && status.empty() && e > 1e-6;
+            char at[40] = "";
+            if (stopped >= 0) std::snprintf(at, sizeof at, " (at %.0f s)", stopped);
+            got += std::string("\n         ") + (engine ? "B 77 interpreted" : "A 77 translated") +
+                   (status.empty() ? ": running" : at + std::string(": ") + status) + (e > 1e-6 ? "" : ", silent");
+        }
+        vverbplug::set_interpreted(false);
+        check(all, "memory 77 (chorus), 75 s of noise: the DSP keeps running" + got);
     };
     // 9, also alone with --host-flow
     auto host_flow = [&] {
@@ -743,6 +777,11 @@ int main(int argc, char** argv) {
         std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
         return fails ? 1 : 0;
     }
+    if (argc > 2 && !std::strcmp(argv[2], "--overrun")) {
+        overrun();
+        std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
+        return fails ? 1 : 0;
+    }
     if (argc > 2 && !std::strcmp(argv[2], "--names")) {
         word_lists();
         std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
@@ -883,6 +922,7 @@ int main(int argc, char** argv) {
 
     loads();
     word_lists();
+    overrun();
 
     std::printf("3. interpreter = translator\n");
     {
