@@ -201,12 +201,15 @@ export class Panel {
   key(parent, e, leds) {
     const g = el('g', { class: `key k${e.style}`, tabindex: -1 }, parent);
     if (e.style === 3) g.style.setProperty('--cap', hex(e.colour, 0xdcdcd8));
-    el('rect', { x: e.x + 0.25, y: e.y + 0.65, width: e.w - 0.5, height: e.h - 0.5, rx: 0.5, class: 'shadow' }, g);
+    const printed = e.style === 4;   // a flat membrane key: the layout's artwork under it is its face
+    if (!printed) el('rect', { x: e.x + 0.25, y: e.y + 0.65, width: e.w - 0.5, height: e.h - 0.5, rx: 0.5, class: 'shadow' }, g);
     const body = el('g', { class: 'body' }, g);
-    el('rect', { x: e.x + 0.25, y: e.y + 0.25, width: e.w - 0.5, height: e.h - 0.5, rx: 0.5, class: 'cap' }, body);
+    if (printed) el('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 0.5, class: 'cap' }, body);
+    else el('rect', { x: e.x + 0.25, y: e.y + 0.25, width: e.w - 0.5, height: e.h - 0.5, rx: 0.5, class: 'cap' }, body);
     if (e.style === 0) el('rect', { x: e.x + 0.25, y: e.y + 0.25, width: e.w - 0.5, height: (e.h - 0.5) * 0.42, rx: 0.5, class: 'slope' }, body);
     if (e.text) {
       const t = el('text', { x: e.x + e.w / 2, y: e.y + e.h / 2 + 0.2, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'legend', ...this.font(e.size > 0 ? e.size : e.h * 0.35, false) }, body);
+      if (printed) t.style.fill = hex(e.colour, 0x1a1a1a);
       t.textContent = e.text;
     }
     for (const l of leds) this.leds.push({ e: this.led(body, l), id: l.id });

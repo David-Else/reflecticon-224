@@ -112,27 +112,35 @@ public:
     void paint(juce::Graphics& g) override {
         const float s = v_.pxPerMm();
         const bool down = v_.holds(e_.id), driver = v_.driverHolds(e_.id);
-        auto r = getLocalBounds().toFloat().reduced(0.25f * s);
-        if (down || driver) r = r.translated(0.0f, 0.35f * s);
+        const bool printed = e_.style == E::Printed;   // a flat membrane key over the layout's artwork
+        auto r = getLocalBounds().toFloat().reduced(printed ? 0.0f : 0.25f * s);
+        if ((down || driver) && !printed) r = r.translated(0.0f, 0.35f * s);
         const float corner = 0.5f * s;
         juce::Colour body, edge = juce::Colour(0xff050505);
-        switch (e_.style) {
-        case E::KeypadCream: body = juce::Colour(down ? 0xffc9c2a2 : 0xffe9e2c3); edge = juce::Colour(0xff8f8a70); break;
-        case E::LightSquare: body = juce::Colour(down ? 0xffb8b8b4 : 0xffdcdcd8); edge = juce::Colour(0xff8a8a86); break;
-        case E::ColourSquare: body = argb(e_.colour, 0xffdcdcd8).darker(down ? 0.15f : 0.0f); edge = body.darker(0.45f); break;
-        default: body = juce::Colour(down ? 0xff0e0e0e : 0xff222222); break;
+        if (printed) {
+            if (down) {
+                g.setColour(juce::Colours::black.withAlpha(0.25f));
+                g.fillRoundedRectangle(r, corner);
+            }
+        } else {
+            switch (e_.style) {
+            case E::KeypadCream: body = juce::Colour(down ? 0xffc9c2a2 : 0xffe9e2c3); edge = juce::Colour(0xff8f8a70); break;
+            case E::LightSquare: body = juce::Colour(down ? 0xffb8b8b4 : 0xffdcdcd8); edge = juce::Colour(0xff8a8a86); break;
+            case E::ColourSquare: body = argb(e_.colour, 0xffdcdcd8).darker(down ? 0.15f : 0.0f); edge = body.darker(0.45f); break;
+            default: body = juce::Colour(down ? 0xff0e0e0e : 0xff222222); break;
+            }
+            g.setColour(juce::Colours::black.withAlpha(0.6f));
+            g.fillRoundedRectangle(r.translated(0.0f, 0.4f * s), corner);
+            juce::ColourGradient grad(body.brighter(0.18f), r.getX(), r.getY(), body.darker(0.25f), r.getX(), r.getBottom(), false);
+            g.setGradientFill(grad);
+            g.fillRoundedRectangle(r, corner);
+            if (e_.style == E::DarkSquare) {   // the sloped upper face of the AMS function keys
+                g.setColour(juce::Colours::white.withAlpha(0.05f));
+                g.fillRoundedRectangle(r.withHeight(r.getHeight() * 0.42f), corner);
+            }
+            g.setColour(edge);
+            g.drawRoundedRectangle(r, corner, std::max(0.8f, 0.15f * s));
         }
-        g.setColour(juce::Colours::black.withAlpha(0.6f));
-        g.fillRoundedRectangle(r.translated(0.0f, 0.4f * s), corner);
-        juce::ColourGradient grad(body.brighter(0.18f), r.getX(), r.getY(), body.darker(0.25f), r.getX(), r.getBottom(), false);
-        g.setGradientFill(grad);
-        g.fillRoundedRectangle(r, corner);
-        if (e_.style == E::DarkSquare) {   // the sloped upper face of the AMS function keys
-            g.setColour(juce::Colours::white.withAlpha(0.05f));
-            g.fillRoundedRectangle(r.withHeight(r.getHeight() * 0.42f), corner);
-        }
-        g.setColour(edge);
-        g.drawRoundedRectangle(r, corner, std::max(0.8f, 0.15f * s));
         if (driver) {   // easy mode's driver is typing this key
             g.setColour(juce::Colour(0xffffb040).withAlpha(0.85f));
             g.drawRoundedRectangle(r.expanded(0.2f * s), corner, std::max(1.2f, 0.35f * s));
@@ -149,7 +157,7 @@ public:
         }
         if (led_) {
             const float d = led_->w * s;
-            const float cx = (led_->x + led_->w / 2 - e_.x) * s, cy = (led_->y + led_->h / 2 - e_.y) * s + (down || driver ? 0.35f * s : 0.0f);
+            const float cx = (led_->x + led_->w / 2 - e_.x) * s, cy = (led_->y + led_->h / 2 - e_.y) * s + ((down || driver) && !printed ? 0.35f * s : 0.0f);
             auto lr = juce::Rectangle<float>(d, led_->style == E::LedBar ? led_->h * s : d).withCentre({cx, cy});
             if (led_->style == E::LedBar) {   // a bar set into the cap
                 const float lvb = v_.ledLevel(led_->id) / 255.0f;

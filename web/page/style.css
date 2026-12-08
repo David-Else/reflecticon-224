@@ -90,3 +90,8 @@ footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 32px; }
 .hwpanel .key.k3 .cap { fill: var(--cap); stroke: #000; stroke-opacity: 0.45; stroke-width: 0.2; }
 .hwpanel .key.k3 .legend { fill: #1a1a1a; }
 .hwpanel .key.k3.down .cap { filter: brightness(0.85); }
+.hwpanel .key.k4 .cap { fill: #000; fill-opacity: 0; stroke: none; }
+.hwpanel .key.k4.down .cap, .hwpanel .key.k4.latched .cap { fill-opacity: 0.25; filter: none; }
+.hwpanel .key.k4.down .body, .hwpanel .key.k4.latched .body, .hwpanel .key.k4.driver .body { transform: none; }
+.hwpanel .key.k4.driver .cap { stroke: var(--accent); stroke-width: 0.45; }
+.hwpanel .key.k4.latched .cap { stroke: #60c0ff; stroke-width: 0.35; }
