@@ -26,9 +26,9 @@
 #define CHIPS_IMPL
 #define I8086_IMPL
 #endif
-#include "../vendor/i8085/i8085.h"
-#include "../vendor/i8085/i8085dasm.h"
-#include "../vendor/chips/i8255.h"
+#include "../../../../shared/chips/i8085/i8085.h"
+#include "../../../../shared/chips/i8085/i8085dasm.h"
+#include "../../../../shared/chips/i8255/i8255.h"
 #include "audio_core.hpp"
 #include "sha256.hpp"
 #include <cmath>

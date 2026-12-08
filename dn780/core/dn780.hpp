@@ -22,7 +22,7 @@
 #ifdef DN780_IMPLEMENTATION
 #define CHIPS_IMPL
 #endif
-#include "third_party/z80.h"
+#include "../../shared/chips/z80/z80.h"
 
 namespace dn780 {
 

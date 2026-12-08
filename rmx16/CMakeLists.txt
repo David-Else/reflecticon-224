@@ -12,6 +12,9 @@ add_machine_plugin(rmx16
     MANUFACTURER_CODE Rflx
     PLUGIN_CODE Rx16
     VST3_CATEGORIES Fx Reverb
+    RELEASE_ROMS "AMS RMX16 v3.2: R316 and IC1-IC4"
+    # the web module compiles the C core itself (natively it is the rmx16_core library)
+    WEB_SOURCES core/rmx16_core.c
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/rmx16_plugin.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/rmx16_machine.cpp

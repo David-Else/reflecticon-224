@@ -6,12 +6,14 @@ Copied on 2026-11-12 from the private RMX16 project (`~/code/00-ams-dmx`), commi
 | Here | There | Changes |
 |---|---|---|
 | `core/host/machine.h`, `frontpanel.h`, `usart.h`, `dsp.h` | `emu/host/` | none |
-| `core/i8085-cycle/i8085.h` + `LICENSE-*` | `emu/i8085-cycle/` | none (our cycle-stepped 8085; floooh zlib and m8080 MIT notices) |
-| `core/vendor/chips/i8255.h` + `LICENSE` + `README.md` | `emu/vendor/chips/` | none (floooh, zlib licence; commit in the README) |
+| `shared/chips/i8085/i8085.h` + `LICENSE-*` (`core/i8085-cycle/` until 2026-12-08) | `emu/i8085-cycle/` | none (our cycle-stepped 8085; floooh zlib and m8080 MIT notices). One copy, shared with the DMX 15-80 |
+| `shared/chips/i8255/i8255.h` + `LICENSE` + `README.md` (`core/vendor/chips/` until 2026-12-08) | `emu/vendor/chips/` | none (floooh, zlib licence; commit in the README). One copy, shared with the DMX 15-80 |
 | `core/rmx16_core.c` / `.h` | `emu/web/web.c` (the same role) | new: a C API so the C++ side never includes the C headers |
 | `core/engine.hpp` | — | new: the kit's rate bridge, the key driver, the display read-back |
 
-The folder layout is the project's, so the C headers stay byte-identical and can be re-copied.
+The folder layout is the project's, so the C headers stay byte-identical and can be re-copied, except
+the two lines in `host/machine.h` that include the 8085 and 8255 cores: they point at
+`../../../shared/chips/` (since 2026-12-08). After a re-copy, point them there again.
 
 Checked after the copy (2026-11-12, `rmx16_check_machine`):
 - through the C API, 4 s with an impulse at 3.0 s on program 1 gives DAC A/B identical byte for byte

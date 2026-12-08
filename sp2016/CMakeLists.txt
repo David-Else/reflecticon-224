@@ -8,6 +8,10 @@ add_machine_plugin(sp2016
     MANUFACTURER_CODE Rflx
     PLUGIN_CODE Sp16
     VST3_CATEGORIES Fx Reverb
+    RELEASE_ROMS "Eventide SP2016: the seven program ROMs (Room/Plate, Hi Density Plate, Stereo Room, Gated Reverb, RMX Simulation +, Multi Tap Delay, Generic Reverb), 4 KB binary"
+    # the core runs the ROM's handlers in a small VM that throws on a bad step and catches it
+    WEB_SOURCES core/sp2016.cpp
+    WEB_FLAGS -fexceptions
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/sp2016_plugin.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/sp2016_machine.cpp

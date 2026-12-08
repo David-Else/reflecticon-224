@@ -8,6 +8,8 @@ add_machine_plugin(sst282
     MANUFACTURER_CODE Rflx
     PLUGIN_CODE Ss28
     VST3_CATEGORIES Fx Reverb
+    RELEASE_ROMS "Ursa Major SST-282 Space Station: the U35 and U19 PROM images, binary or the published text dumps"
+    WEB
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/sst282_plugin.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/sst282_machine.cpp)

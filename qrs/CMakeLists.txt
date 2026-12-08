@@ -8,6 +8,8 @@ add_machine_plugin(qrs
     MANUFACTURER_CODE Rflx
     PLUGIN_CODE Qr82
     VST3_CATEGORIES Fx Reverb
+    RELEASE_ROMS "Quantec QRS: the MY (U426), SIP (U508) and DY (U633) PROM images, binary"
+    WEB
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/qrs_plugin.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/qrs_machine.cpp)

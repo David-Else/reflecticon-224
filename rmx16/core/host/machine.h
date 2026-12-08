@@ -23,8 +23,8 @@
 // i8255 implementations).
 #ifndef RMX16_MACHINE_H
 #define RMX16_MACHINE_H
-#include "../i8085-cycle/i8085.h"
-#include "../vendor/chips/i8255.h"
+#include "../../../shared/chips/i8085/i8085.h"
+#include "../../../shared/chips/i8255/i8255.h"
 #include "frontpanel.h"
 #include "usart.h"
 #include "dsp.h"

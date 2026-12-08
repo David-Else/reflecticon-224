@@ -8,6 +8,8 @@ add_machine_plugin(dn780
     MANUFACTURER_CODE Rflx
     PLUGIN_CODE Dn78
     VST3_CATEGORIES Fx Reverb
+    RELEASE_ROMS "Klark Teknik DN780 v2.2 EPROM image"
+    WEB
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/dn780_plugin.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/dn780_machine.cpp)

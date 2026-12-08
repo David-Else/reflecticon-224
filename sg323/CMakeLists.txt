@@ -8,6 +8,8 @@ add_machine_plugin(sg323
     MANUFACTURER_CODE Rflx
     PLUGIN_CODE Sg32
     VST3_CATEGORIES Fx Reverb
+    RELEASE_ROMS "Ursa Major StarGate 323: the 0803-0808 PROM images, binary"
+    WEB
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/sg323_plugin.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/sg323_machine.cpp)

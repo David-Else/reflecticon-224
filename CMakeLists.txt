@@ -1,5 +1,6 @@
-# JUCE plugins for rmx16/, dmx1580/, dn780/, sg323/, qrs/, sst282/, sp2016/ and vverb/, built on the code they share
-# (shared/). See shared/README.md. The 224 plugin builds on its own from 224/juce-plugin/.
+# JUCE plugins for every machine folder (one with core/, plugin/ and a CMakeLists.txt; shared/machines.cmake
+# finds them and writes build/machines.tsv), built on the code they share (shared/). See shared/README.md.
+# The 224 plugin builds on its own from 224/juce-plugin/.
 #
 #   cmake -S . -B build -G Ninja -DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JUCE
 #   cmake --build build
@@ -45,16 +46,17 @@ else()
 endif()
 
 option(KIT_CHECKS_ONLY "Build only the JUCE-free check tools, not the plugins" OFF)
+include(shared/machines.cmake)
 if(KIT_CHECKS_ONLY)
     # No JUCE: a machine's add_machine_plugin(...) gives a plain library of its JUCE-free sources
     # (everything but <name>_plugin.cpp), so the machine folders' CMake files work unchanged.
     function(add_machine_plugin target)
-        cmake_parse_arguments(A "" "PRODUCT_NAME;PLUGIN_NAME;COMPANY_NAME;BUNDLE_ID;MANUFACTURER_CODE;PLUGIN_CODE"
-                              "VST3_CATEGORIES;SOURCES;INCLUDE_DIRS;LINK" ${ARGN})
+        cmake_parse_arguments(A "${KIT_MACHINE_OPTIONS}" "${KIT_MACHINE_ONE_VALUE}" "${KIT_MACHINE_MULTI_VALUE}" ${ARGN})
         list(FILTER A_SOURCES EXCLUDE REGEX "_plugin\\.cpp$")
         add_library(${target} STATIC ${A_SOURCES})
         target_include_directories(${target} PRIVATE ${A_INCLUDE_DIRS})
         target_link_libraries(${target} PRIVATE ${A_LINK})
+        kit_record_machine(${target} ${ARGN})
     endfunction()
 else()
     include(FetchContent)
@@ -70,11 +72,5 @@ endif()
 enable_testing()
 add_subdirectory(shared/tests)
 
-add_subdirectory(dn780)
-add_subdirectory(rmx16)
-add_subdirectory(dmx1580)
-add_subdirectory(sg323)
-add_subdirectory(qrs)
-add_subdirectory(sst282)
-add_subdirectory(sp2016)
-add_subdirectory(vverb)
+# Every machine folder, found by its own CMakeLists.txt (shared/machines.cmake): nothing here lists them.
+kit_add_machines()

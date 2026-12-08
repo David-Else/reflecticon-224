@@ -4,16 +4,8 @@
 import { Machine } from './machine.mjs';
 import { makeSource } from './sounds.mjs';
 import { Panel, panelDefs } from './panel.mjs';
-
-const MACHINES = [
-  { id: 'dn780', label: 'DN780' },
-  { id: 'rmx16', label: 'RMX16' },
-  { id: 'dmx1580', label: 'DMX 15-80' },
-  { id: 'sg323', label: 'StarGate 323' },
-  { id: 'qrs', label: 'QRS' },
-  { id: 'sst282', label: 'SST-282' },
-  { id: 'sp2016', label: 'SP2016' },
-];
+// [{ id, label }]: the machines whose CMakeLists.txt says WEB, written by build.sh (shared/machines.cmake)
+import MACHINES from './machines/list.mjs';
 
 const $ = (id) => document.getElementById(id);
 let id = MACHINES.find((m) => '#' + m.id === location.hash)?.id || localStorage.getItem('kit-web:last') || 'sg323';

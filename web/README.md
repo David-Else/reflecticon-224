@@ -1,8 +1,8 @@
 # The kit machines in the browser
 
-One page for every machine on the kit (DN780, RMX16, DMX 15-80, StarGate 323, QRS, SST-282, SP2016). Each runs live in an
-AudioWorklet as wasm, the same C++ as the plugins. Not the V-Verb: built for wasm (interpreter only,
-and `SH_SOFT_FLOAT`, since wasm cannot set the float rounding mode the SHARC's results need) it runs
+One page for the machines on the kit whose `add_machine_plugin(...)` says `WEB` (`build.sh` lists them in
+`page/machines/list.mjs`). Each runs live in an AudioWorklet as wasm, the same C++ as the plugins. Not
+the V-Verb: built for wasm (interpreter only, and `SH_SOFT_FLOAT`, since wasm cannot set the float rounding mode the SHARC's results need) it runs
 at 0.74-0.83 x real time on the default memories and 0.61-0.70 x with V-Verb on both engines (Node,
 48 kHz; the RMX16 runs 21-24 x in the same harness), 92 % of the time in the SHARC interpreter, and
 takes 6.7-8.2 s to boot. Bring your own ROMs: drop the image files on the
@@ -14,13 +14,13 @@ python3 -m http.server -d web/page 8323       # then open http://localhost:8323/
 node web/tests/node_check.mjs sg323 <ROM folder> [seconds]
 ```
 
-Needs emscripten (`em++`). The page is static: any web server works, no special headers (no
+Needs emscripten (`em++`) and CMake (for the machine list only). The page is static: any web server works, no special headers (no
 SharedArrayBuffer). Phones need https for the microphone; the rest works over plain http on localhost.
 
 | File | What |
 |---|---|
 | `kit_web.cpp` | a C API over `kit::Machine`: the parameter table as JSON, ROM recognition, boot, parameters, audio blocks, readouts, presets, the hardware panel (`kw_panel_layout`, `kw_panel_key`, `kw_panel_input`, `kw_panel`) |
-| `build.sh` | builds `page/machines/<id>.js` (wasm embedded, ES module) and `page/worklet-<id>.mjs` per machine; writes the DMX repair masks header as CMake does |
+| `build.sh` | builds `page/machines/<id>.js` (wasm embedded, ES module) and `page/worklet-<id>.mjs` per machine, and `page/machines/list.mjs`, the page's machine list. The machines are those whose `add_machine_plugin(...)` says `WEB` (or `WEB_SOURCES`, `WEB_FLAGS`), read from a configure-only run of the root CMake project (`build/cfg/machines.tsv`, see `shared/machines.cmake`); nothing here names them |
 | `page/machine.mjs` | the JS class over a module; works on the main thread, in the worklet (no TextDecoder there) and in Node |
 | `page/worklet.mjs` | the AudioWorkletProcessor: boots, takes parameters and panel keys/inputs between blocks, sends readouts and (~30 a second) the panel state |
 | `page/panel.mjs` | the hardware panel as SVG from the machine's `kit::PanelLayout` (mm): keys held while the pointer is down (shift-click latches), computer keys, knobs (drag up/down), switches, LEDs, 7-segment and 14-segment displays |

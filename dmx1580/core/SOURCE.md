@@ -7,7 +7,7 @@ commit `4f7e762`:
 |---|---|---|
 | `core/emu/core/machine.hpp`, `audio_core.hpp`, `sha256.hpp` | `emu/core/` | none |
 | `core/emu/i8086.h` | `emu/i8086.h` | none (the project's 8086 interpreter) |
-| `core/emu/vendor/i8085/`, `core/emu/vendor/chips/` | `emu/vendor/` | none (floooh chips, zlib; m8080, MIT; their notices included) |
+| `shared/chips/i8085/`, `shared/chips/i8255/` (`core/emu/vendor/` until 2026-12-08) | `emu/vendor/` | none (floooh chips, zlib; m8080, MIT; their notices included). One copy, shared with the RMX16 |
 | `core/patches.txt` | `firmware/patches.txt` | none: ROM 3's SHA-256 before and after, and 93 bit masks; no ROM bytes. Compiled in as a string (`gen/dmx1580_patches.h`) |
 | `core/engine.hpp` | — | new: the kit's rate bridge, the keypad driver with display read-back, unit swaps for option changes |
 
@@ -21,7 +21,8 @@ commit `4f7e762`:
 - Checked again: `dx1580_check_machine` all passed, pluginval strictness 10, and the web Node check.
 
 The folder layout keeps the project's relative includes, so the files stay byte-identical and can be
-re-copied.
+re-copied, except the three lines in `machine.hpp` that include the 8085 and 8255 cores: they point at
+`../../../../shared/chips/` (since 2026-12-08). After a re-copy, point them there again.
 
 Checked after the copy (2026-11-12, `dx1580_check_machine`):
 - a unit booted as the project's plugin engine boots (`juce-plugin/source/engine.hpp`, `Engine::build`),

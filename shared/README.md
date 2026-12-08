@@ -1,7 +1,7 @@
 # Shared code
 
-The plugin and web framework every machine folder (`rmx16/`, `dmx1580/`, `dn780/`, `sg323/`, `qrs/`, `sst282/`, `sp2016/`, `vverb/`) is
-built on. Imported 2026-11-20 from the private gear-plugins repo, where it was
+The plugin and web framework every machine folder is built on (a folder at the repository root with
+`core/`, `plugin/` and a `CMakeLists.txt`; `machines.cmake` finds them). Imported 2026-11-20 from the private gear-plugins repo, where it was
 `shared/plugin-kit/`; the code still calls itself the kit (`kit::`, `kit_*.cpp`,
 `add_machine_plugin`). Their plugin names and codes are listed in the top-level README. The 224's own plugin (`224/juce-plugin/`) is not built on this yet.
 
@@ -18,6 +18,10 @@ shared/
            kit.cmake (add_machine_plugin), ad-hoc signing, the editor-shot tool
   tests/   host_checks.hpp: checks every machine must pass (run_standard_checks)
            check_kit.cpp + stub/: the kit's own check on a test machine that needs no ROMs
+  chips/   CPU and peripheral cores that more than one machine runs: one copy of each, with its
+           licence and where it comes from (chips/README.md)
+  machines.cmake  finds the machine folders and writes <build>/machines.tsv, the machine list the
+           release workflow and web/build.sh read
 <name>/                  one folder per machine, at the repository root
   CMakeLists.txt         the plugin and the check tool
   core/                  the emulator (copied from its research project; core/SOURCE.md says from where)
@@ -32,7 +36,12 @@ shared/
 1. Put the emulator's core under `<name>/core/`.
 2. Write a `kit::Machine` (prepare, set_params, process, latency; optionally readouts, presets,
    state) and a `kit::MachineType` (parameter table, ROM specs, boot function).
-3. `add_machine_plugin(...)` in `<name>/CMakeLists.txt`, and `add_subdirectory(<name>)` in the root `CMakeLists.txt`.
+3. `add_machine_plugin(...)` in `<name>/CMakeLists.txt`, with `RELEASE_ROMS` (the ROMs a user needs,
+   for the release notes) and `WEB` if it goes on the web page (`WEB_SOURCES` and `WEB_FLAGS` for what
+   its web module needs besides `plugin/<name>_machine.cpp`). That is all the registering there is: the
+   root project adds every machine folder, the release workflow and `web/build.sh` read the list CMake
+   writes (`machines.cmake`), and a product, bundle ID or plugin code another machine has is an error.
+   A CPU or chip core another machine already runs is included from `shared/chips/`, not copied.
 4. A test, `tests/check_machine.cpp`, that loads the ROMs (`kit_test::load_roms`), calls
    `kit_test::run_standard_checks(type, roms, spec)` and then runs the machine's own checks. The
    `kit_test::Spec` gives what only the machine knows: a parameter to change, its longest settings
@@ -100,27 +109,16 @@ Optional parts of `kit::Machine`, each with what goes wrong if it is left out:
 - A panel may read `std::chrono::steady_clock` (meter fall, key holds). In the browser the worklet
   supplies that clock from audio time (`web/page/worklet.mjs`).
 
-Every place a new machine is listed (a missed one is easy: check each):
-1. `CMakeLists.txt` (root): the header comment and `add_subdirectory(<name>)`.
-2. `.github/workflows/plugin.yml`: the header comment, `MACHINES`, the `auval` codes, the release
-   notes' table and the `<Name>` list.
-3. `README.md` (root): the machine list and both folder lines.
-4. `shared/README.md`: the first line, the build examples, the status table.
-5. `web/build.sh`, `web/page/app.mjs` (`MACHINES`) and the first line of `web/README.md`.
+Outside its folder a new machine is named only in two documents: the root `README.md` (the machine
+list and both folder lines) and the status table below.
 
 ## Building
 
 ```
 cmake -S . -B build -G Ninja   # from the repository root -DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JUCE
 cmake --build build
-build/dn780/dn780_check_machine <folder with the v2.2 EPROM image>
-build/rmx16/rmx16_check_machine <folder with R316 and IC1-IC4 of v3.2>
-build/dmx1580/dmx1580_check_machine <folder with DMX23-3 and DMX-10-SHL-406-1/2/3>
-build/sg323/sg323_check_machine <folder with the 0803-0808 PROM images, binary>
-build/qrs/qrs_check_machine <folder with the MY U426, SIP U508 and DY U633 PROM images, binary>
-build/sst282/sst282_check_machine <folder with the U35 and U19 PROM images, binary or the text dumps>
-build/sp2016/sp2016_check_machine <folder with the seven 4 KB program ROM dumps>
-build/vverb/vverb_check_machine <folder with the REV2496 v1.2 flash image rev2496_1-2.bin>
+build/<name>/<name>_check_machine <folder with its ROMs>   # which ROMs: RELEASE_ROMS in <name>/CMakeLists.txt,
+                                                          # or build/machines.tsv for every machine
 ```
 
 The editor must fit the screen: every page and the hardware view at most 1512 x 900 points (a 14"

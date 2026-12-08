@@ -1,5 +1,5 @@
-# Every machine's plugin: the 224 (224/juce-plugin) and the RMX16, DMX 15-80,
-# DN780, StarGate 323, QRS, SST-282, SP2016 and V-Verb (the root CMake project). For macOS (AU, VST3 and the
+# Every machine's plugin: the 224 (224/juce-plugin) and every machine folder the
+# root CMake project finds (shared/machines.cmake). For macOS (AU, VST3 and the
 # standalone app), universal (Apple silicon and Intel), ad-hoc signed; for
 # Windows x64 (VST3 and the standalone app), unsigned; and for Linux x86_64
 # (VST3 and the standalone app), unsigned. One archive per machine and
@@ -17,9 +17,9 @@ permissions:
 
 env:
   JUCE_VERSION: "8.0.14"
-  # The machines the root CMake project builds: folder (= CMake target prefix)
-  # and the product name their bundles carry.
-  MACHINES: "rmx16:ReflecticonRMX16 dmx1580:ReflecticonDMX1580 dn780:ReflecticonDN780 sg323:ReflecticonSG323 qrs:ReflecticonQRS sst282:ReflecticonSST282 sp2016:ReflecticonSP2016 vverb:ReflecticonVVerb"
+  # MACHINES, set by each job's "Build the other machines" from the machines.tsv its configure writes
+  # (shared/machines.cmake): "folder:product" per machine, the folder being the CMake target prefix
+  # and the product the name their bundles carry.
 
 jobs:
   macos:
@@ -66,6 +66,8 @@ jobs:
           cmake -S . -B build-machines -G "Unix Makefiles" \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
             -DFETCHCONTENT_SOURCE_DIR_JUCE="$JUCE_DIR"
+          MACHINES=$(grep -v '^#' build-machines/machines.tsv | cut -f1,2 | tr '\t' ':' | tr '\n' ' ')
+          echo "MACHINES=$MACHINES" >> "$GITHUB_ENV"
           targets=""
           for m in $MACHINES; do id=${m%%:*}; targets="$targets ${id}_AU ${id}_VST3 ${id}_Standalone"; done
           cmake --build build-machines -j "$(sysctl -n hw.ncpu)" --target $targets
@@ -77,7 +79,7 @@ jobs:
             cp -R "build-machines/$id/${id}_artefacts/Release/AU/$product.component" ~/Library/Audio/Plug-Ins/Components/
           done
           killall -9 AudioComponentRegistrar || true
-          for code in Rx16 Dm15 Dn78 Sg32 Qr82 Ss28 Sp16 Vv24; do auval -v aufx $code Rflx; done
+          grep -v '^#' build-machines/machines.tsv | cut -f4,5 | while read -r maker code; do auval -v aufx "$code" "$maker"; done
 
       - name: Package
         run: |
@@ -154,6 +156,8 @@ jobs:
         run: |
           cmake -S . -B build-machines -G "Visual Studio 17 2022" -A x64 \
             -DFETCHCONTENT_SOURCE_DIR_JUCE="$(cygpath -m "$JUCE_DIR")"
+          MACHINES=$(grep -v '^#' build-machines/machines.tsv | cut -f1,2 | tr '\t' ':' | tr '\n' ' ')
+          echo "MACHINES=$MACHINES" >> "$GITHUB_ENV"
           targets=""
           for m in $MACHINES; do id=${m%%:*}; targets="$targets ${id}_VST3 ${id}_Standalone"; done
           cmake --build build-machines --config Release --parallel 4 --target $targets
@@ -284,6 +288,8 @@ jobs:
           cmake -S . -B build-machines -G Ninja \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DFETCHCONTENT_SOURCE_DIR_JUCE="$JUCE_DIR"
+          MACHINES=$(grep -v '^#' build-machines/machines.tsv | cut -f1,2 | tr '\t' ':' | tr '\n' ' ')
+          echo "MACHINES=$MACHINES" >> "$GITHUB_ENV"
           targets=""
           for m in $MACHINES; do id=${m%%:*}; targets="$targets ${id}_VST3 ${id}_Standalone"; done
           cmake --build build-machines --parallel "$(nproc)" --target $targets
@@ -326,18 +332,37 @@ jobs:
     needs: [macos, windows, linux]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           path: package
           merge-multiple: true
 
-      # The 224 and every machine in MACHINES, on three platforms: one archive each, with its .sha256.
+      # The machine list as the build jobs found it (shared/machines.cmake), from a configure-only run
+      # (no JUCE, nothing compiled): how many there are, the notes' table rows and the product names.
+      - name: The machines
+        id: machines
+        run: |
+          cmake -S . -B build-list -DKIT_CHECKS_ONLY=ON > /dev/null
+          grep -v '^#' build-list/machines.tsv > machines.tsv
+          echo "count=$(grep -c . machines.tsv)" >> "$GITHUB_OUTPUT"
+          {
+            echo "rows<<ROWS_END"
+            awk -F'\t' '{ printf "| `%s-…` | %s | %s |\n", $2, $3, $9 }' machines.tsv
+            echo "ROWS_END"
+            printf 'products='
+            { echo Reflecticon224; cut -f2 machines.tsv; } | awk '{ a[NR] = "`" $0 "`" }
+              END { for (i = 1; i < NR; i++) printf "%s%s", a[i], (i < NR - 1 ? ", " : " or "); print a[NR] }'
+          } >> "$GITHUB_OUTPUT"
+
+      # The 224 and every machine, on three platforms: one archive each, with its .sha256.
       - name: Check every archive is here
         run: |
           ls package
           n=$(ls package | grep -cvE '\.sha256$')
-          want=$(( ($(echo $MACHINES | wc -w) + 1) * 3 ))
+          want=$(( (${{ steps.machines.outputs.count }} + 1) * 3 ))
           if [ "$n" != "$want" ]; then echo "expected $want archives, found $n" >&2; exit 1; fi
 
       - name: Publish the prerelease
@@ -352,20 +377,13 @@ jobs:
             | Archive | Plugin (as hosts show it) | Your ROMs |
             |---|---|---|
             | `Reflecticon224-…` | Reflecticon 224 | Lexicon 224 / 224X / 224XL chip files (a folder or `.zip`) |
-            | `ReflecticonRMX16-…` | Reflecticon RMX16 | AMS RMX16 v3.2: R316 and IC1-IC4 |
-            | `ReflecticonDMX1580-…` | Reflecticon DMX 15-80 | AMS DMX 15-80S: DMX23-3 and DMX-10-SHL-406-1/2/3 |
-            | `ReflecticonDN780-…` | Reflecticon DN780 | Klark Teknik DN780 v2.2 EPROM image |
-            | `ReflecticonSG323-…` | Reflecticon StarGate 323 | Ursa Major StarGate 323: the 0803-0808 PROM images, binary |
-            | `ReflecticonQRS-…` | Reflecticon QRS | Quantec QRS: the MY (U426), SIP (U508) and DY (U633) PROM images, binary |
-            | `ReflecticonSST282-…` | Reflecticon SST-282 | Ursa Major SST-282 Space Station: the U35 and U19 PROM images, binary or the published text dumps |
-            | `ReflecticonSP2016-…` | Reflecticon SP2016 | Eventide SP2016: the seven program ROMs (Room/Plate, Hi Density Plate, Stereo Room, Gated Reverb, RMX Simulation +, Multi Tap Delay, Generic Reverb), 4 KB binary |
-            | `ReflecticonVVerb-…` | Reflecticon V-Verb | Behringer REV2496 v1.2: the 512 KB flash image `rev2496_1-2.bin` |
+            ${{ steps.machines.outputs.rows }}
 
             Alpha builds for testing. They contain no firmware: open a plugin, choose (or drop) your own ROM files, and it remembers them. Until then it passes the audio through dry. All are by joelanders, manufacturer code `Rflx`.
 
             **Upgrading the 224 from Reflexion224:** remove the old `Reflexion224` plugin bundles before installing. The new ones carry the same plugin codes, so saved sessions open with them, and hosts get confused by two copies. Your ROM folder (`Application Support/Reflexion224`) is still used.
 
-            In the steps below, `<Name>` is the archive's product: `Reflecticon224`, `ReflecticonRMX16`, `ReflecticonDMX1580`, `ReflecticonDN780`, `ReflecticonSG323`, `ReflecticonQRS`, `ReflecticonSST282`, `ReflecticonSP2016` or `ReflecticonVVerb`.
+            In the steps below, `<Name>` is the archive's product: ${{ steps.machines.outputs.products }}.
 
             ### macOS
 

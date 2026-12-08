@@ -18,6 +18,9 @@ add_machine_plugin(dmx1580
     MANUFACTURER_CODE Rflx
     PLUGIN_CODE Dm15
     VST3_CATEGORIES Fx Delay
+    RELEASE_ROMS "AMS DMX 15-80S: DMX23-3 and DMX-10-SHL-406-1/2/3"
+    # the repair masks header above, for the web module too
+    WEB_FLAGS -I${DMX_GEN}
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/dmx1580_plugin.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/dmx1580_machine.cpp)

@@ -7,18 +7,23 @@
 #       MANUFACTURER_CODE Abcd  PLUGIN_CODE Abcd          # hosts key saved sessions on these
 #       VST3_CATEGORIES Fx Reverb
 #       SOURCES machine.cpp ...                           # must include KIT_DEFINE_PLUGIN(...)
-#       [INCLUDE_DIRS ...]  [LINK ...])
+#       [INCLUDE_DIRS ...]  [LINK ...]
+#       [RELEASE_ROMS "..."]  [WEB]  [WEB_SOURCES ...]  [WEB_FLAGS ...])
+#                                                        # the release notes and the web page: see
+#                                                        # shared/machines.cmake, which also lists the
+#                                                        # machine in <build>/machines.tsv
 #
 # Gives the plugin (AU, VST3, Standalone on macOS; VST3, Standalone elsewhere), ad-hoc signed on
 # macOS, and <target>_editor_shot (not shipped): the editor offscreen plus a state round trip.
 # The including project sets C++20, the architectures and fetches JUCE (top-level CMakeLists.txt).
 
 include(${CMAKE_CURRENT_LIST_DIR}/sign_bundle.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../machines.cmake)
 set(KIT_JUCE_DIR ${CMAKE_CURRENT_LIST_DIR})
 
 function(add_machine_plugin target)
-    cmake_parse_arguments(A "" "PRODUCT_NAME;PLUGIN_NAME;COMPANY_NAME;BUNDLE_ID;MANUFACTURER_CODE;PLUGIN_CODE"
-                          "VST3_CATEGORIES;SOURCES;INCLUDE_DIRS;LINK" ${ARGN})
+    cmake_parse_arguments(A "${KIT_MACHINE_OPTIONS}" "${KIT_MACHINE_ONE_VALUE}" "${KIT_MACHINE_MULTI_VALUE}" ${ARGN})
+    kit_record_machine(${target} ${ARGN})
     if(NOT A_PLUGIN_NAME)
         set(A_PLUGIN_NAME "${A_PRODUCT_NAME}")
     endif()

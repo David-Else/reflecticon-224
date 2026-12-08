@@ -58,6 +58,7 @@ add_machine_plugin(vverb
     MANUFACTURER_CODE Rflx
     PLUGIN_CODE Vv24
     VST3_CATEGORIES Fx Reverb
+    RELEASE_ROMS "Behringer REV2496 v1.2: the 512 KB flash image `rev2496_1-2.bin`"
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/vverb_plugin.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/vverb_machine.cpp
