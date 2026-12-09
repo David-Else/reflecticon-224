@@ -6,8 +6,9 @@
 #                        then writes <build>/machines.tsv
 #
 # machines.tsv: a comment line, then one line per machine, tab-separated, "-" for an empty field:
-#   id  product  plugin_name  manufacturer_code  plugin_code  web  web_flags  web_sources  release_roms
-# web is 1 or 0; web_sources are paths from the repository root. The release workflow
+#   id  product  plugin_name  manufacturer_code  plugin_code  web  web_flags  web_sources  release_roms  au_type
+# web is 1 or 0; web_sources are paths from the repository root; au_type is the AU's type, aufx (an
+# effect) or aumf (a music effect: MIDI_INPUT). The release workflow
 # (.github/workflows/plugin.yml) reads it for the targets, the AU codes and the release notes, and
 # web/build.sh for the machines on the web page.
 #
@@ -17,10 +18,11 @@
 #   WEB                  on the web page (web/): plugin/<id>_machine.cpp built as a web module
 #   WEB_SOURCES ...      more sources the web module needs, from the machine's folder (implies WEB)
 #   WEB_FLAGS ...        more em++ flags for it (implies WEB)
+# MIDI_INPUT is the plugin's own (kit.cmake), and is listed here so both definitions take it.
 # A keyword not on these lists is an error, so a misspelt one cannot end up inside another's values.
 include_guard(GLOBAL)
 
-set(KIT_MACHINE_OPTIONS WEB)
+set(KIT_MACHINE_OPTIONS WEB MIDI_INPUT)
 set(KIT_MACHINE_ONE_VALUE PRODUCT_NAME PLUGIN_NAME COMPANY_NAME BUNDLE_ID MANUFACTURER_CODE PLUGIN_CODE RELEASE_ROMS)
 set(KIT_MACHINE_MULTI_VALUE VST3_CATEGORIES SOURCES INCLUDE_DIRS LINK WEB_SOURCES WEB_FLAGS)
 cmake_path(GET CMAKE_CURRENT_LIST_DIR PARENT_PATH KIT_REPO_ROOT)
@@ -60,6 +62,11 @@ function(kit_record_machine target)
         list(APPEND fields "${joined}")
     endforeach()
     list(APPEND fields "${A_RELEASE_ROMS}")
+    if(A_MIDI_INPUT)
+        list(APPEND fields aumf)
+    else()
+        list(APPEND fields aufx)
+    endif()
     set(row "")
     foreach(f IN LISTS fields)
         if(f STREQUAL "")
@@ -80,7 +87,7 @@ macro(kit_add_machines)
         endif()
     endforeach()
     get_property(kit_rows GLOBAL PROPERTY KIT_MACHINE_ROWS)
-    set(kit_tsv "# written by CMake (shared/machines.cmake): id, product, plugin_name, manufacturer_code, plugin_code, web, web_flags, web_sources, release_roms\n")
+    set(kit_tsv "# written by CMake (shared/machines.cmake): id, product, plugin_name, manufacturer_code, plugin_code, web, web_flags, web_sources, release_roms, au_type\n")
     foreach(kit_row IN LISTS kit_rows)
         string(APPEND kit_tsv "${kit_row}\n")
     endforeach()

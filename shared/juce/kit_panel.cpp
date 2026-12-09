@@ -330,6 +330,27 @@ public:
         const float s = v_.pxPerMm();
         auto r = getLocalBounds().toFloat();
         const auto c = r.getCentre();
+        if (e_.style >= 2) {   // a slide switch: a dark slot, the ribbed slider at one end
+            const bool left = on_ == (e_.style == 2);
+            g.setColour(juce::Colour(0xff050505));
+            g.fillRoundedRectangle(r, 0.3f * s);
+            g.setColour(juce::Colour(0xff34363a));
+            g.drawRoundedRectangle(r.reduced(0.3f), 0.3f * s, std::max(0.6f, 0.12f * s));
+            const float sw = r.getWidth() * 0.52f;
+            const auto k = juce::Rectangle<float>(sw, r.getHeight() * 0.9f).withCentre({left ? r.getX() + sw / 2 : r.getRight() - sw / 2, c.y});
+            juce::ColourGradient kg(juce::Colour(0xff4a4b4e), 0, k.getY(), juce::Colour(0xff17181a), 0, k.getBottom(), false);
+            g.setGradientFill(kg);
+            g.fillRoundedRectangle(k, 0.25f * s);
+            for (int i = 1; i < 7; i++) {   // the ribs
+                const float x = k.getX() + k.getWidth() * float(i) / 7.0f;
+                g.setColour(juce::Colour(0xff0a0a0b));
+                g.drawLine(x, k.getY() + k.getHeight() * 0.15f, x, k.getBottom() - k.getHeight() * 0.15f, std::max(0.7f, 0.12f * s));
+                g.setColour(juce::Colour(0xff5c5d60).withAlpha(0.7f));
+                g.drawLine(x + std::max(0.7f, 0.12f * s), k.getY() + k.getHeight() * 0.15f, x + std::max(0.7f, 0.12f * s),
+                           k.getBottom() - k.getHeight() * 0.15f, std::max(0.5f, 0.06f * s));
+            }
+            return;
+        }
         const bool up = on_ == (e_.style == 1);
         // the nut and bushing (sized from the element: about 0.6 and 0.37 of its width)
         const float W = e_.w * s;
@@ -517,10 +538,18 @@ void PanelView::resized() {
 }
 
 juce::Font PanelView::legendFont(float capMm, bool printed) const {
-    // a geometric sans close to the panels' lettering; the default sans where it is missing. The em
-    // is set as a point height (not JUCE's ascent+descent height) so capMm is Futura's cap height
-    // (0.76 em), as the web page draws it.
+    // a geometric sans close to the panels' lettering, or (legend_face 1) a grotesque; the default
+    // sans where it is missing. The em is set as a point height (not JUCE's ascent+descent height) so
+    // capMm is the face's cap height (Futura 0.76 em, Helvetica / Arial 0.715), as the web page draws it.
     const bool bold = printed && layout_.legend_weight >= 650;
+    if (layout_.legend_face == 1) {
+#if JUCE_MAC
+        const char* family = "Helvetica Neue";
+#else
+        const char* family = "Arial";
+#endif
+        return juce::Font(juce::FontOptions(family, 12.0f, juce::Font::plain).withStyle(bold ? "Bold" : "Regular").withPointHeight(capMm * pxPerMm() / 0.715f));
+    }
     juce::Font f(juce::FontOptions("Futura", 12.0f, juce::Font::plain).withStyle(bold ? "Bold" : "Medium").withPointHeight(capMm * pxPerMm() / 0.76f));
     return f;
 }

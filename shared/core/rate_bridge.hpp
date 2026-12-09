@@ -56,6 +56,7 @@ public:
         fifo_n_ = size_t(prime_);
         host_fifo_n_ = 0;
         underruns_ = 0;
+        host_in_ = rendered_ = padded_ = 0;
     }
 
     bool ready() const { return host_rate_ > 0; }
@@ -66,6 +67,20 @@ public:
     int host_rate() const { return host_rate_; }
     int max_internal() const { return max_internal_; }
     uint64_t underruns() const { return underruns_; }
+
+    // Time on the internal side, for events that come with host sample offsets (MIDI, midi.hpp).
+    // internal_time(k): the internal sample (counted since reset(), fractional) on which the host
+    // input sample k samples into the next process() call lands in render()'s input. The up stage
+    // delays by kStageDelay host samples and the FIFO starts with prime_ samples of silence, so it is
+    // prime_ + (host samples taken + k + kStageDelay) x internal / host, plus any silence an underrun
+    // put in. rendered(): the internal samples rendered since reset(); inside render() it is the
+    // index of the first sample being made, so an event at internal time t falls on sample
+    // t - rendered() of that call.
+    double internal_time(int host_offset) const {
+        return double(prime_) + double(padded_) +
+               (double(host_in_) + double(host_offset) + double(kStageDelay)) * double(internal_) / double(host_);
+    }
+    uint64_t rendered() const { return rendered_; }
 
     // Process `n` host samples (any n: split into chunks of max_host_block). `in` holds `inputs`
     // channel pointers. render(in, out_l, out_r, count) renders `count` internal samples, with
@@ -91,11 +106,14 @@ private:
         need = std::min(need, max_internal_);
         if (size_t(need) > fifo_n_) {
             for (int c = 0; c < inputs_; c++) std::fill(fifo_[c].begin() + long(fifo_n_), fifo_[c].begin() + need, 0.0f);
+            padded_ += uint64_t(size_t(need) - fifo_n_);
             fifo_n_ = size_t(need);
             underruns_++;
         }
+        host_in_ += uint64_t(n);
         const float* rin[2] = {fifo_[0].data(), inputs_ > 1 ? fifo_[1].data() : nullptr};
         render(rin, out_l_.data(), out_r_.data(), need);
+        rendered_ += uint64_t(need);
         for (int c = 0; c < inputs_; c++) std::copy(fifo_[c].begin() + need, fifo_[c].begin() + long(fifo_n_), fifo_[c].begin());
         fifo_n_ -= size_t(need);
         size_t got = size_t(down_l_.process(out_l_.data(), need, host_fifo_l_.data() + host_fifo_n_));
@@ -118,6 +136,7 @@ private:
     std::vector<float> fifo_[2], out_l_, out_r_, host_fifo_l_, host_fifo_r_;
     size_t fifo_n_ = 0, host_fifo_n_ = 0;
     uint64_t underruns_ = 0;
+    uint64_t host_in_ = 0, rendered_ = 0, padded_ = 0;   // host samples taken, internal samples made, silence put in
 };
 
 using RateBridge = RateBridgeT<32>;

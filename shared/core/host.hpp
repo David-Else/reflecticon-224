@@ -8,7 +8,8 @@
 //   worker thread    prepares installed machines, applies parameter changes (polled every ~2 ms
 //                    from the bound atomics), hands panel keys and inputs to the machine, refreshes
 //                    readouts and the panel state, frees retired machines
-//   audio thread     process(): takes the newest installed machine at the start of a block
+//   audio thread     process(): takes the newest installed machine at the start of a block;
+//                    midi() before it, for a machine that takes MIDI (Info::midi_input)
 //
 // Machine hand-off (from dmx15-80's engine): pending -> current -> retired, all atomic pointers;
 // the audio thread swaps pending in only when the previous retired one has been freed, so it
@@ -217,6 +218,13 @@ public:
             const float* ins[2] = {clean_[0].data(), clean_[nin - 1].data()};
             current_->process(ins, out_l + at, out_r + at, k);
         }
+    }
+    // MIDI for the next process() call, `offset` host samples after its start (Machine::midi).
+    // Only a machine whose Info::midi_input is set gets it; for the others it is dropped.
+    void midi(const uint8_t* bytes, int n, int offset) {
+        if (!type_.info.midi_input) return;
+        take_pending();
+        if (current_ && n > 0) current_->midi(bytes, n, std::max(0, offset));
     }
     // Finite means the sum is: one pass, no branch per sample (inf - inf and anything with NaN are NaN).
     static bool all_finite(const float* x, int n) {

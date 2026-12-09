@@ -7,6 +7,8 @@
 // - Bring your own ROMs: $<rom_env> (a folder), else the paths this user chose last time (any
 //   instance), else the editor's chooser or a file drop. Only paths are saved, never bytes.
 // - Saved state: the parameters, the ROM paths and the machine's own state.
+// - MIDI from the host reaches a machine whose Info::midi_input is set (Machine::midi), at each
+//   event's place in the block.
 #pragma once
 #include "../core/host.hpp"
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -27,7 +29,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return type_.info.midi_input; }   // with MIDI_INPUT in kit.cmake
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override {   // the machine's own for its settings, else the type's
         const double t = host_ ? host_->tail() : -1.0;

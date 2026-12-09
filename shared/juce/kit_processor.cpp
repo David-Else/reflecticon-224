@@ -80,6 +80,9 @@ Processor::Processor(const MachineType& type)
             synced_.push_back(std::move(s));
         }
     }
+#ifdef JucePlugin_WantsMidiInput
+    jassert(type_.info.midi_input == bool(JucePlugin_WantsMidiInput));   // Info::midi_input needs MIDI_INPUT in kit.cmake, and the reverse
+#endif
     host_ = std::make_unique<Host>(type_, raw);
     mix_ = params.getRawParameterValue("mix");
     // a new instance opens the easy editor; KIT_EDITOR=hardware opens the panel (tests, pluginval)
@@ -285,7 +288,7 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& layouts) const {
            (in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono());
 }
 
-void Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
+void Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples(), nin = getTotalNumInputChannels();
     if (buffer.getNumChannels() < 2 || n == 0) return;
@@ -324,6 +327,12 @@ void Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         const float* ins[2] = {s0, s1};
         float* o0 = buffer.getWritePointer(0, at);
         float* o1 = buffer.getWritePointer(1, at);
+        if (type_.info.midi_input)   // this chunk's events, at their places in it (any past the block's end: its last sample)
+            for (auto it = midi.findNextSamplePosition(at); it != midi.cend(); ++it) {
+                const auto m = *it;
+                if (m.samplePosition >= at + k && at + k < n) break;
+                host_->midi(m.data, m.numBytes, std::clamp(m.samplePosition - at, 0, k - 1));
+            }
         host_->process(ins, o0, o1, k);
         const float mix = mix_ ? std::clamp(mix_->load() * 0.01f, 0.0f, 1.0f) : 1.0f;
         if (mix < 1.0f || mixPrev_ < 1.0f) {

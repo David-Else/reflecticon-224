@@ -49,11 +49,11 @@ grep -v '^#' build/cfg/machines.tsv > build/machines.tsv
 TAB=$(printf '\t')
 { echo "// written by build.sh from the root CMake project's machines.tsv"
   echo "export default ["
-  while IFS="$TAB" read -r id product name mfr code web flags sources roms; do
+  while IFS="$TAB" read -r id product name mfr code web flags sources roms au; do
       [ "$web" = 1 ] && printf "  { id: '%s', label: '%s' },\n" "$id" "${name#Reflecticon }"
   done < build/machines.tsv
   echo "];"; } > $OUT/list.mjs
-while IFS="$TAB" read -r id product name mfr code web flags sources roms; do
+while IFS="$TAB" read -r id product name mfr code web flags sources roms au; do
     [ "$web" = 1 ] || continue
     [ -z "$ARGS" ] || want $id || continue
     [ "$flags" = - ] && flags=""

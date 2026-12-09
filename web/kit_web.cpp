@@ -198,7 +198,7 @@ EMSCRIPTEN_KEEPALIVE const char* kw_panel_layout() {
     static std::string o;
     const kit::PanelLayout& L = kw_machine_type().info.panel;
     static const char* kinds[] = {"frame", "window", "text", "key", "led", "digit", "alpha", "pot", "switch", "hole", "path", "fader", "pixels", "encoder"};
-    o = "{\"width\":" + num(L.width) + ",\"height\":" + num(L.height) + ",\"face\":" + num(L.face) + ",\"ink\":" + num(L.ink) + ",\"weight\":" + num(L.legend_weight) +
+    o = "{\"width\":" + num(L.width) + ",\"height\":" + num(L.height) + ",\"face\":" + num(L.face) + ",\"ink\":" + num(L.ink) + ",\"weight\":" + num(L.legend_weight) + ",\"lettering\":" + num(L.legend_face) +
         ",\"leds\":" + num(L.leds) + ",\"digits\":" + num(L.digits) + ",\"alpha\":" + num(L.alpha) + ",\"notes\":" + q(L.notes) +
         ",\"inputs\":[";
     for (size_t k = 0; k < L.inputs.size(); k++) {

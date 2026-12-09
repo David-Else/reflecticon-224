@@ -52,7 +52,8 @@ struct PanelElement {
                   // "low|high" for a label at each end, `size` = their cap height (0 = 2.2 mm), `style` =
                   // DialStyle, `colour` = a coloured cap on a black knurled skirt (0 = the chrome knob)
         Switch,   // a toggle: `param` (a Bool host parameter) or `id` (PanelInput, 0/1); `text` =
-                  // "upper|lower" position legends are separate Text elements, `style` 1 = up is on
+                  // "upper|lower" position legends are separate Text elements, `style` 1 = up is on;
+                  // `style` 2 / 3: a horizontal slide switch whose left / right position is on
         Hole,     // a rack-ear slot or a screw head (`style` 0 slot, 1 screw)
         Path,     // printed artwork (a logo): `text` = SVG path data in panel millimetres (M L H V C Q A Z,
                   // absolute or relative), filled with `colour` (non-zero winding); x/y/w/h = its bounds
@@ -101,6 +102,7 @@ struct PanelLayout {
     uint32_t ink = 0xffd8d8d0;     // printed legends and frames
     float px_per_mm = 0;           // the editor's scale for this panel at its natural size (0 = the kit's 2.4)
     int legend_weight = 500;       // the printed legends' font weight (CSS: 500 medium, 700 bold); key caps stay medium
+    int legend_face = 0;           // the legends' typeface: 0 a geometric sans (Futura), 1 a grotesque (Helvetica)
     std::vector<PanelElement> elements;
     std::vector<PanelInput> inputs;
     int leds = 0, digits = 0, alpha = 0;   // sizes of the PanelState vectors

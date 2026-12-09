@@ -2,7 +2,7 @@
 
 This started as an emulation of one reverb machine from the service manual schematics: the 1978 Lexicon 224 (and 224x and 224xl).
 
-I've since added twelve more early reverbs and delay units:
+I've since added thirteen more early reverbs and delay units:
 * AMS RMX16
 * AMS DMX 15-80s
 * Klark Teknik DN780
@@ -15,6 +15,7 @@ I've since added twelve more early reverbs and delay units:
 * Ensoniq DP/4
 * Ensoniq DP/2
 * Ensoniq DP/Pro
+* Korg DVP-1 (a voice processor)
 
 The Lexicon 224 has a web demo (you still need to supply the ROMs): https://joelanders.github.io/reflecticon/
 
@@ -53,7 +54,7 @@ The plugin:
   isa-level-cpp        The fast version
   schematics
   web-demo
-rmx16/  dmx1580/  dn780/  sg323/  qrs/  sst282/  sp2016/  vverb/  dre2000/  dp4/  dp2/  dppro/
+rmx16/  dmx1580/  dn780/  sg323/  qrs/  sst282/  sp2016/  vverb/  dre2000/  dp4/  dp2/  dppro/  dvp1/
   core/         the emulator
   plugin/       the plugin's machine definition and front panel
   tests/        check_machine: the machine against its ROMs

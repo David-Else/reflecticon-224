@@ -8,6 +8,9 @@
 #       VST3_CATEGORIES Fx Reverb
 #       SOURCES machine.cpp ...                           # must include KIT_DEFINE_PLUGIN(...)
 #       [INCLUDE_DIRS ...]  [LINK ...]
+#       [MIDI_INPUT]                                      # the unit is played from MIDI (Info::midi_input):
+#                                                         # a MIDI input, and an AU music effect (aumf)
+#                                                         # rather than an effect (aufx)
 #       [RELEASE_ROMS "..."]  [WEB]  [WEB_SOURCES ...]  [WEB_FLAGS ...])
 #                                                        # the release notes and the web page: see
 #                                                        # shared/machines.cmake, which also lists the
@@ -27,6 +30,13 @@ function(add_machine_plugin target)
     if(NOT A_PLUGIN_NAME)
         set(A_PLUGIN_NAME "${A_PRODUCT_NAME}")
     endif()
+    if(A_MIDI_INPUT)
+        set(midi_in TRUE)
+        set(au_type kAudioUnitType_MusicEffect)
+    else()
+        set(midi_in FALSE)
+        set(au_type kAudioUnitType_Effect)
+    endif()
     if(APPLE)
         set(formats AU VST3 Standalone)
     else()
@@ -41,11 +51,11 @@ function(add_machine_plugin target)
         PLUGIN_CODE ${A_PLUGIN_CODE}
         FORMATS ${formats}
         IS_SYNTH FALSE
-        NEEDS_MIDI_INPUT FALSE
+        NEEDS_MIDI_INPUT ${midi_in}
         NEEDS_MIDI_OUTPUT FALSE
         IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-        AU_MAIN_TYPE kAudioUnitType_Effect
+        AU_MAIN_TYPE ${au_type}
         VST3_CATEGORIES ${A_VST3_CATEGORIES}
         MICROPHONE_PERMISSION_ENABLED TRUE
         MICROPHONE_PERMISSION_TEXT "The effect processes the audio input."

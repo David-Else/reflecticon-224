@@ -872,6 +872,83 @@ inline int run_names_check(const kit::MachineType& t, const kit::RomSet& roms, d
     return fails;
 }
 
+// ---- MIDI (Info::midi_input) ----
+// One MIDI event at host sample `at` (from the start of the render).
+struct MidiEv {
+    long at;
+    uint8_t b[3];
+    int n;
+};
+// Like render(), with MIDI: each event goes to the host just before the block that holds its sample,
+// at its offset in that block, as kit::Processor hands them over.
+template <class BlockOf>
+std::vector<float> render_midi(const kit::MachineType& t, const kit::RomSet& roms, int rate, double seconds,
+                               const std::vector<MidiEv>& ev, BlockOf block_of, int max_block = 1500) {
+    Params p(t.info);
+    auto host = std::make_unique<kit::Host>(t, p.ptrs());
+    std::string err;
+    auto m = t.boot(roms, "", &err);
+    if (!m) {
+        std::fprintf(stderr, "boot failed: %s\n", err.c_str());
+        std::exit(1);
+    }
+    host->prepare(rate, max_block);
+    host->install(std::move(m));
+    int total = int(seconds * rate), nin = t.info.inputs;
+    std::vector<float> in[2], out(2 * size_t(total));
+    std::mt19937 rng(1);
+    std::normal_distribution<float> nd(0, 0.05f);
+    for (int c = 0; c < nin; c++) {
+        in[c].resize(size_t(total));
+        for (auto& x : in[c]) x = nd(rng);
+    }
+    int at = 0, k = 0;
+    size_t e = 0;
+    while (at < total) {
+        int n = std::min(total - at, block_of(k++));
+        const float* ins[2] = {in[0].data() + at, nin > 1 ? in[1].data() + at : nullptr};
+        counting = true;
+        for (; e < ev.size() && ev[e].at < long(at) + n; e++) host->midi(ev[e].b, ev[e].n, int(ev[e].at - at));
+        host->process(ins, out.data() + at, out.data() + total + at, n);
+        counting = false;
+        at += n;
+    }
+    return out;
+}
+// Notes, a controller and a bend through the host: what the machine makes of them must not depend
+// on how the host cuts its blocks, and the audio thread must not allocate. A machine that takes no
+// MIDI passes with a line saying so.
+inline int run_midi_check(const kit::MachineType& t, const kit::RomSet& roms) {
+    if (!t.info.midi_input) {
+        std::printf("  --   the machine takes no MIDI (Info::midi_input)\n");
+        return 0;
+    }
+    int fails = 0;
+    auto check = [&](bool ok, const char* what) {
+        std::printf("  %s %s\n", ok ? "ok  " : "FAIL", what);
+        if (!ok) fails++;
+    };
+    for (int rate : {44100, 48000}) {
+        std::printf("%d Hz\n", rate);
+        std::vector<MidiEv> ev;
+        for (int i = 0; i < 9; i++) {   // a note every 0.2 s from 0.1 s, each held 0.15 s
+            const uint8_t note = uint8_t(48 + (i * 7) % 24);
+            ev.push_back({long((0.1 + 0.2 * i) * rate) + i, {0x90, note, 100}, 3});
+            ev.push_back({long((0.25 + 0.2 * i) * rate) + 3 * i, {0x80, note, 0}, 3});
+        }
+        ev.push_back({long(0.5 * rate) + 5, {0xB0, 1, 64}, 3});    // modulation wheel
+        ev.push_back({long(0.9 * rate) + 9, {0xE0, 0, 80}, 3});    // pitch bend up
+        std::stable_sort(ev.begin(), ev.end(), [](const MidiEv& a, const MidiEv& b) { return a.at < b.at; });
+        allocations = 0;
+        auto a = render_midi(t, roms, rate, 2.0, ev, [](int) { return 512; });
+        std::mt19937 bs(11);
+        auto b = render_midi(t, roms, rate, 2.0, ev, [&](int) { return int(bs() % 1500) + 1; });
+        check(a == b, "notes at random block sizes = at 512-sample blocks, bit for bit");
+        check(allocations == 0, "no allocation in midi() or process()");
+    }
+    return fails;
+}
+
 // ---- every check, in one call ----
 // What only the machine knows, for run_standard_checks. Every check runs unless `skip` names it
 // with a reason; a check that needs something here and gets neither that nor a reason FAILS, so a
@@ -916,7 +993,7 @@ struct Spec {
     std::optional<std::vector<float>> dry;
     std::string dry_state;   // and the machine state booted with them (Machine::state), for settings the parameters do not carry at boot
     // Checks not run, by name ("host", "tail", "session start", "word sliders", "latency", "soft",
-    // "names", "panel layout", "panel key", "panel override"), each with the reason, which is printed.
+    // "names", "midi", "panel layout", "panel key", "panel override"), each with the reason, which is printed.
     std::map<std::string, std::string> skip;
 };
 
@@ -975,6 +1052,7 @@ inline int run_standard_checks(const kit::MachineType& t, const kit::RomSet& rom
     }
     if (section("soft", "soft parameters are named")) fails += run_soft_check(t, roms, std::max(1.0, s.settle_seconds));
     if (section("names", "settings whose values are names are lists")) fails += run_names_check(t, roms, std::max(0.05, s.names_settle >= 0 ? s.names_settle : s.settle_seconds));
+    if (section("midi", "MIDI reaches the machine at its place in the block")) fails += run_midi_check(t, roms);
     if (section("panel layout", "the hardware panel's layout")) {
         if (!has_panel) std::printf("  --   no hardware panel\n");
         else fails += run_panel_layout_checks(t, roms);

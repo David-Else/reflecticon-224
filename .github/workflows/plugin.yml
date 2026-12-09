@@ -79,7 +79,7 @@ jobs:
             cp -R "build-machines/$id/${id}_artefacts/Release/AU/$product.component" ~/Library/Audio/Plug-Ins/Components/
           done
           killall -9 AudioComponentRegistrar || true
-          grep -v '^#' build-machines/machines.tsv | cut -f4,5 | while read -r maker code; do auval -v aufx "$code" "$maker"; done
+          grep -v '^#' build-machines/machines.tsv | cut -f4,5,10 | while read -r maker code type; do auval -v "$type" "$code" "$maker"; done
 
       - name: Package
         run: |

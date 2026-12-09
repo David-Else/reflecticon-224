@@ -6,12 +6,13 @@
 //            Never two at once (Host holds one mutex for all of them), never on the audio thread.
 //            set_params() may run concurrently with process(): the machine hands its results to
 //            the audio side itself (kit::Mailbox), and may take milliseconds (firmware runs).
-//   audio    process(). Never blocks, allocates or prints. Before the first prepare() it is not
-//            called.
+//   audio    process(), and midi() before it for a machine that takes MIDI. Never blocks,
+//            allocates or prints. Before the first prepare() it is not called.
 // prepare() is never concurrent with process().
 #pragma once
 #include "panel.hpp"
 #include "roms.hpp"
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -172,6 +173,12 @@ public:
     // in: Info::inputs channel pointers (the host's channels mixed down when inputs = 1).
     // in and out may alias.
     virtual void process(const float* const* in, float* out_l, float* out_r, int n) = 0;
+    // MIDI from the host (only for a machine whose Info::midi_input is set): one event's raw bytes
+    // (a message, or a SysEx as the host gave it), `offset` host samples after the start of the
+    // next process() call, which follows. Any number per block, in time order. A machine behind a
+    // rate bridge stamps it with RateBridgeT::internal_time(offset) and keeps it in a kit::MidiQueue
+    // (midi.hpp) for its render. Never blocks or allocates.
+    virtual void midi(const uint8_t* /*bytes*/, int /*n*/, int /*offset*/) {}
 };
 
 struct Info {
@@ -188,6 +195,9 @@ struct Info {
     std::vector<std::string> groups;   // the editor's boxes in order (Param::group), two to a row
     std::string mix_group;             // the box for the kit's Mix control, if any
     bool own_mix = false;   // the unit mixes direct and effect itself (its own knobs): no kit Mix, one wet/dry
+    // The unit is played from MIDI (notes, controllers): the plugin takes MIDI from the host and hands
+    // it to Machine::midi(). Needs MIDI_INPUT in add_machine_plugin(...) as well (kit.cmake).
+    bool midi_input = false;
     // The editor leaves out the controls whose readout is "" (the machine's way of saying a control
     // does nothing now, e.g. a setting the running program lacks) and the boxes left empty, instead
     // of dimming them; the layout follows as that changes.
