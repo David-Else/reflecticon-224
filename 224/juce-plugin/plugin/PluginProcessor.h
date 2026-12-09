@@ -211,6 +211,10 @@ private:
     std::map<uint32_t, std::string> job_hash_;           // job id -> its set's catalog hash
     std::string status_text_;
     std::string booting_name_;
+    // The set picked in the editor, from its job's start until that set runs
+    // or the job ends without it (UiSnapshot::requestedRomSet); '' = none.
+    std::string wanted_set_name_;
+    std::string wanted_set_hash_;
     lexstate::StateKeeper keeper_;
 
     // Message thread.

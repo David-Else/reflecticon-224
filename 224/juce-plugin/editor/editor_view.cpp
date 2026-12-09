@@ -65,6 +65,54 @@ std::string cString(const char *text, size_t capacity) {
     return std::string(text, strnlen(text, capacity));
 }
 
+// A dropdown showing a value the machine holds (firmware set, program,
+// variation, output). The user and the snapshot both write it, and JUCE
+// reports a pick only later (ComboBox::onChange is asynchronous): a refresh in
+// between used to put the machine's value back, and the late onChange then
+// took that for the pick, so the pick was lost or, in the firmware box, the
+// running set booted again. Here a pick is an id in the box that show() did
+// not put there, taken once by whichever comes first, onChange or the next
+// refresh; show() leaves a pick alone until a snapshot published after it,
+// which carries the request (UiSnapshot::requested*).
+class PickBox : public juce::ComboBox {
+public:
+    // The user's pick, once (0 = none). `serial`: the newest snapshot
+    // published so far, which cannot show the request yet.
+    int take(uint32_t serial) {
+        int id = getSelectedId();
+        if (id <= 0 || id == shown_) {
+            return 0;
+        }
+        shown_ = id;
+        heldThrough_ = serial;
+        return id;
+    }
+
+    // Show `id` (0 = nothing) from the snapshot with `serial`.
+    void show(int id, uint32_t serial) {
+        if (getSelectedId() != shown_ || serial <= heldThrough_) {
+            return;   // a pick not taken yet, or a snapshot from before the pick
+        }
+        if (getSelectedId() != id) {
+            setSelectedId(id, juce::dontSendNotification);
+        }
+        shown_ = getSelectedId();   // 0 if the list has no such id
+    }
+
+    // After the items changed (clear, addItem).
+    void resync() {
+        shown_ = getSelectedId();
+    }
+
+    int shown() const {
+        return shown_;
+    }
+
+private:
+    int shown_ = 0;               // the id show() (or a pick) last left in the box
+    uint32_t heldThrough_ = 0;    // snapshots up to this serial predate the last pick
+};
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -93,8 +141,8 @@ public:
         addAndMakeVisible(setLabel_);
         setBox_.setTextWhenNothingSelected("(no firmware yet)");
         setBox_.onChange = [this] {
-            if (!updating_ && setBox_.getSelectedId() > 0) {
-                owner_.commands_.selectRomSet(setBox_.getSelectedId() - 1);
+            if (!updating_) {
+                pickFirmware(latestSerial());
             }
         };
         addAndMakeVisible(setBox_);
@@ -147,14 +195,16 @@ public:
             }
             box.setTooltip("Which of the machine's four outputs (A-D, DAC order) feeds this channel. Default: left A, right C.");
             box.onChange = [this] {
-                if (!updating_ && out_[0].getSelectedId() > 0 && out_[1].getSelectedId() > 0) {
-                    owner_.commands_.setOutputPair(out_[0].getSelectedId() - 1, out_[1].getSelectedId() - 1);
+                if (!updating_) {
+                    pickOutputs(latestSerial());
                 }
             };
             addAndMakeVisible(box);
         }
         out_[0].setSelectedId(1, juce::dontSendNotification);
         out_[1].setSelectedId(3, juce::dontSendNotification);
+        out_[0].resync();
+        out_[1].resync();
         wetLabel_.setText("Dry/wet", juce::dontSendNotification);
         addAndMakeVisible(wetLabel_);
         wet_.setSliderStyle(juce::Slider::LinearHorizontal);
@@ -185,16 +235,16 @@ public:
         program_.setTextWhenNothingSelected("(power on to read the program list)");
         program_.setTextWhenNoChoicesAvailable("(no catalog for this firmware)");
         program_.onChange = [this] {
-            if (!updating_ && program_.getSelectedId() > 0) {
-                owner_.commands_.selectProgram(program_.getSelectedId() - 1);
+            if (!updating_) {
+                pickProgram(latestSerial());
             }
         };
         addAndMakeVisible(program_);
         variationLabel_.setText("Variation", juce::dontSendNotification);
         addAndMakeVisible(variationLabel_);
         variation_.onChange = [this] {
-            if (!updating_ && variation_.getSelectedId() > 0) {
-                owner_.commands_.selectVariation(variation_.getSelectedId());
+            if (!updating_) {
+                pickVariation(latestSerial());
             }
         };
         addAndMakeVisible(variation_);
@@ -204,9 +254,9 @@ public:
 
     // --- snapshot -> widgets ------------------------------------------------
     void apply(const UiSnapshot &s) {
+        takePicks(s.serial);   // before anything below writes a box
         updating_ = true;
         applyRomSets(s);
-        applyStatus(s);
         const lexcat::Catalog *catalog = owner_.catalogs_.find(cString(s.romHash, sizeof s.romHash));
         if (catalog != catalog_) {
             catalog_ = catalog;
@@ -218,10 +268,19 @@ public:
         if (catalog_ == nullptr || index < 0 || index >= int(catalog_->programs.size())) {
             index = -1;
         }
+        // A running machine that cannot name its program (a 224 left in CALL
+        // by a load that did not finish) keeps the last program it named,
+        // pages included; nothing is read from the machine until it names one
+        // again.
+        programKnown_ = index >= 0;
+        if (index < 0 && programIndex_ >= 0 && running(s)) {
+            index = programIndex_;
+        }
         if (index != programIndex_) {
             programIndex_ = index;
             rebuildPages();
         }
+        applyStatus(s);
         applyProgram(s);
         applyAudio(s);
         applyMeters(s);
@@ -329,6 +388,59 @@ private:
 
     void userMoved(double &until) { until = now() + kUserHold; }
 
+    // The machine runs (with or without an operator task): it can take requests.
+    static bool running(const UiSnapshot &s) {
+        return s.status == UiStatus::Ready || s.status == UiStatus::LoadingProgram || s.status == UiStatus::Operating;
+    }
+
+    // The serial of the newest snapshot published (a pick made now is not in it).
+    uint32_t latestSerial() const {
+        UiSnapshot s = defaultSnapshot();
+        if (owner_.read_) {
+            owner_.read_(s);
+        }
+        return s.serial;
+    }
+
+    // --- the user's picks -> commands (see PickBox) -------------------------
+    void takePicks(uint32_t serial) {
+        pickFirmware(serial);
+        pickOutputs(serial);
+        pickProgram(serial);
+        pickVariation(serial);
+    }
+
+    void pickFirmware(uint32_t serial) {
+        int id = setBox_.take(serial);
+        if (id > 0) {
+            owner_.commands_.selectRomSet(id - 1);
+        }
+    }
+
+    void pickOutputs(uint32_t serial) {
+        bool picked = out_[0].take(serial) > 0;
+        if (out_[1].take(serial) > 0) {
+            picked = true;
+        }
+        if (picked && out_[0].shown() > 0 && out_[1].shown() > 0) {
+            owner_.commands_.setOutputPair(out_[0].shown() - 1, out_[1].shown() - 1);
+        }
+    }
+
+    void pickProgram(uint32_t serial) {
+        int id = program_.take(serial);
+        if (id > 0) {
+            owner_.commands_.selectProgram(id - 1);
+        }
+    }
+
+    void pickVariation(uint32_t serial) {
+        int id = variation_.take(serial);
+        if (id > 0) {
+            owner_.commands_.selectVariation(id);
+        }
+    }
+
     void makeMeter(juce::Label &title, const char *text, std::vector<std::unique_ptr<juce::Label>> &cells, int n,
                    const char *const *names, const char *tip) {
         title.setText(text, juce::dontSendNotification);
@@ -419,15 +531,19 @@ private:
                 setBox_.addItem(label, i + 1);
                 setBox_.setItemEnabled(i + 1, !set.unsupported);
             }
+            setBox_.resync();
         }
         setBox_.setEnabled(count > 0);
-        int selected = 0;
-        if (s.selectedRomSet >= 0 && s.selectedRomSet < count) {
-            selected = s.selectedRomSet + 1;
+        // The set picked while it boots (the running one plays meanwhile), else the running one.
+        int set = s.selectedRomSet;
+        if (s.requestedRomSet >= 0) {
+            set = s.requestedRomSet;
         }
-        if (setBox_.getSelectedId() != selected) {
-            setBox_.setSelectedId(selected, juce::dontSendNotification);
+        int shown = 0;
+        if (set >= 0 && set < count) {
+            shown = set + 1;
         }
+        setBox_.show(shown, s.serial);
     }
 
     void applyStatus(const UiSnapshot &s) {
@@ -475,6 +591,8 @@ private:
             } else {
                 op << "front panel...";
             }
+        } else if (running(s) && !programKnown_ && programIndex_ >= 0) {
+            op = "The machine does not name its program just now; the last one it named is shown.";
         }
         if (operatorStatus_.getText() != op) {
             operatorStatus_.setText(op, juce::dontSendNotification);
@@ -484,6 +602,8 @@ private:
     void rebuildProgramList() {
         program_.clear(juce::dontSendNotification);
         variation_.clear(juce::dontSendNotification);
+        program_.resync();
+        variation_.resync();
         if (catalog_ == nullptr) {
             return;
         }
@@ -498,6 +618,7 @@ private:
             }
             program_.addItem(p.label, int(i) + 1);
         }
+        program_.resync();
     }
 
     void rebuildToggles() {
@@ -548,6 +669,7 @@ private:
         }
         pages_.clear();
         variation_.clear(juce::dontSendNotification);
+        variation_.resync();
         if (programIndex_ < 0) {
             resizeOwner();
             return;
@@ -556,6 +678,7 @@ private:
         for (int v : program.variations) {
             variation_.addItem("V" + juce::String(v), v);
         }
+        variation_.resync();
         for (const lexcat::Page &page : program.pages) {
             auto box = std::make_unique<PageBox>();
             juce::String title = "Page " + juce::String(page.page);
@@ -615,18 +738,35 @@ private:
 
     void applyProgram(const UiSnapshot &s) {
         bool ready = catalog_ != nullptr && s.status == UiStatus::Ready;
-        program_.setEnabled(ready);
-        variation_.setEnabled(ready && programIndex_ >= 0);
+        bool loadRequested = catalog_ != nullptr && s.requestedProgram >= 0 &&
+                             s.requestedProgram < int(catalog_->programs.size());
+        // A pick made while the operator works waits its turn (the scheduler
+        // holds it, latest pick wins), so the box stays open to it. The
+        // variations listed are the running program's: closed while another
+        // program is on its way, or while the machine cannot name its own.
+        program_.setEnabled(catalog_ != nullptr && running(s));
+        variation_.setEnabled(running(s) && programKnown_ && programIndex_ >= 0 && !loadRequested);
+        const char *placeholder = "(power on to read the program list)";
+        if (running(s)) {
+            placeholder = "(the machine has not named its program yet)";
+        }
+        if (program_.getTextWhenNothingSelected() != placeholder) {
+            program_.setTextWhenNothingSelected(placeholder);
+        }
         int wantedProgram = 0;
-        if (programIndex_ >= 0) {
+        if (loadRequested) {
+            wantedProgram = s.requestedProgram + 1;
+        } else if (programIndex_ >= 0) {
             wantedProgram = programIndex_ + 1;
         }
-        if (program_.getSelectedId() != wantedProgram) {
-            program_.setSelectedId(wantedProgram, juce::dontSendNotification);
+        program_.show(wantedProgram, s.serial);
+        int wantedVariation = variation_.shown();   // the machine does not name one: as it is
+        if (s.requestedVariation > 0) {
+            wantedVariation = s.requestedVariation;
+        } else if (programKnown_) {
+            wantedVariation = s.variation;
         }
-        if (variation_.getSelectedId() != s.variation) {
-            variation_.setSelectedId(s.variation, juce::dontSendNotification);
-        }
+        variation_.show(wantedVariation, s.serial);
         for (size_t i = 0; i < toggles_.size(); i++) {
             juce::ToggleButton &button = *toggles_[i];
             uint8_t bit = toggleBits_[i];
@@ -639,14 +779,17 @@ private:
         if (programIndex_ < 0) {
             return;
         }
+        // The pages are the running program's: closed while another program is
+        // on its way (a move would land on the new program's slider_k).
         bool slidersEnabled = s.status != UiStatus::LoadingProgram && s.status != UiStatus::Booting &&
-                              s.status != UiStatus::MissingRoms && s.status != UiStatus::MachineStopped;
+                              s.status != UiStatus::MissingRoms && s.status != UiStatus::MachineStopped &&
+                              programKnown_ && !loadRequested;
         double t = now();
         for (auto &page : pages_) {
             for (auto &row : page->rows) {
                 row->slider.setEnabled(slidersEnabled);
-                if (row->k < 1 || row->k > kSliders) {
-                    continue;
+                if (row->k < 1 || row->k > kSliders || !programKnown_) {
+                    continue;   // (unknown program: the snapshot's stored bytes are not its own)
                 }
                 if (row->slider.isMouseButtonDown() || t < row->until) {
                     continue;   // the user's move is on its way
@@ -673,11 +816,11 @@ private:
         if (!wet_.isMouseButtonDown() && t >= wetUntil_ && std::lround(wet_.getValue()) != std::lround(s.dryWet * 100.0f)) {
             wet_.setValue(std::lround(s.dryWet * 100.0f), juce::dontSendNotification);
         }
-        if (s.outLeft < 4 && out_[0].getSelectedId() != s.outLeft + 1) {
-            out_[0].setSelectedId(s.outLeft + 1, juce::dontSendNotification);
+        if (s.outLeft < 4) {
+            out_[0].show(s.outLeft + 1, s.serial);
         }
-        if (s.outRight < 4 && out_[1].getSelectedId() != s.outRight + 1) {
-            out_[1].setSelectedId(s.outRight + 1, juce::dontSendNotification);
+        if (s.outRight < 4) {
+            out_[1].show(s.outRight + 1, s.serial);
         }
         if (analog_.getToggleState() != s.analog) {
             analog_.setToggleState(s.analog, juce::dontSendNotification);
@@ -710,13 +853,14 @@ private:
     EditorView &owner_;
     bool updating_ = false;
     const lexcat::Catalog *catalog_ = nullptr;
-    int programIndex_ = -2;
+    int programIndex_ = -2;        // the program the pages show (the last one the machine named)
+    bool programKnown_ = false;    // the machine names it now
     juce::String romSignature_ = "\x01";
 
     juce::Label machineHeading_, audioHeading_, inputHeading_, outputHeading_, programHeading_;
     juce::TextButton romButton_;
     juce::Label setLabel_;
-    juce::ComboBox setBox_;
+    PickBox setBox_;
     juce::Label status_;
     std::unique_ptr<juce::FileChooser> chooser_;
 
@@ -727,15 +871,15 @@ private:
     std::vector<std::unique_ptr<juce::Label>> headroom_, gains_;
 
     juce::Label outLabel_[2];
-    juce::ComboBox out_[2];
+    PickBox out_[2];
     juce::Label wetLabel_;
     juce::Slider wet_;
     double wetUntil_ = 0;
     juce::ToggleButton analog_;
 
-    juce::ComboBox program_;
+    PickBox program_;
     juce::Label variationLabel_;
-    juce::ComboBox variation_;
+    PickBox variation_;
     std::vector<std::unique_ptr<juce::ToggleButton>> toggles_;
     std::vector<uint8_t> toggleBits_;
     juce::Label operatorStatus_;

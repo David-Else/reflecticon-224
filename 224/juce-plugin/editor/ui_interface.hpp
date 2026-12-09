@@ -64,6 +64,13 @@ struct UiSnapshot {
     // --- Program ---------------------------------------------------------
     int32_t program;                   // index into lexcat::Catalog::programs, -1 = unknown
     int32_t variation;                 // 1..8 (the 224: 1)
+
+    // --- Requests the machine has not carried out yet --------------------
+    // The editor's dropdowns show these until the machine holds the value or
+    // the request ends without it, not the value the machine still has.
+    int32_t requestedRomSet;           // the set picked to boot next: index into romSets, -1 = none
+    int32_t requestedProgram;          // a program load pending or in flight, -1 = none
+    int32_t requestedVariation;        // a variation load pending or in flight, 0 = none
     // slider_k's stored byte (k = 1..36 at [k-1]), for the current program's
     // named sliders in catalog page/slot order (Program::generic). Entries
     // past the program's named-slider count are unused.
@@ -102,6 +109,9 @@ inline UiSnapshot defaultSnapshot() {
     s.selectedRomSet = -1;
     s.program = -1;
     s.variation = 1;
+    s.requestedRomSet = -1;
+    s.requestedProgram = -1;
+    s.requestedVariation = 0;
     s.levelDb = 0.0f;
     s.dryWet = 1.0f;
     s.outLeft = 0;

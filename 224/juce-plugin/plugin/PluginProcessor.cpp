@@ -402,6 +402,17 @@ void PluginProcessor::start_job(Job job) {
     }
     job_cancel_.store(false);
     uint32_t id = ++job_id_;
+    {
+        // The dropdown shows a picked set while it boots; any other job
+        // (a scan, a ROM location, a restore) replaces the pick.
+        std::lock_guard<std::mutex> info(info_mutex_);
+        wanted_set_name_.clear();
+        wanted_set_hash_.clear();
+        if (job.source == Job::Source::Set) {
+            wanted_set_name_ = job.set.name;
+            wanted_set_hash_ = job.set.catalog_hash;
+        }
+    }
     job_running_.store(true);
     if (live_job_.load() == 0 || status_.load() != Status::Running) {
         status_.store(Status::Booting);
@@ -810,6 +821,10 @@ void PluginProcessor::service_message_thread() {
     std::string text;
     std::string live_hash;
     std::string booting;
+    // Read before the live job: a job offers its machine before it ends, so a
+    // job neither running nor waiting to be swapped in has ended (and its set
+    // runs, or never will).
+    bool job_ended = !job_running_.load() && incoming_.load() == nullptr;
     {
         std::lock_guard<std::mutex> lock(info_mutex_);
         text = status_text_;
@@ -817,6 +832,10 @@ void PluginProcessor::service_message_thread() {
         auto found = job_hash_.find(live_job_.load());
         if (found != job_hash_.end()) {
             live_hash = found->second;
+        }
+        if (job_ended || (!wanted_set_hash_.empty() && wanted_set_hash_ == live_hash)) {
+            wanted_set_name_.clear();
+            wanted_set_hash_.clear();
         }
         s.romSetCount = int32_t(std::min<size_t>(sets_.size(), lexui::kMaxRomSets));
         s.selectedRomSet = -1;
@@ -828,6 +847,10 @@ void PluginProcessor::service_message_thread() {
             s.romSets[i].unsupported = !set.supported;
             if (!live_hash.empty() && set.catalog_hash == live_hash) {
                 s.selectedRomSet = i;
+            }
+            if (s.requestedRomSet < 0 && !wanted_set_name_.empty() && set.name == wanted_set_name_ &&
+                set.catalog_hash == wanted_set_hash_) {
+                s.requestedRomSet = i;
             }
         }
     }
@@ -872,6 +895,18 @@ void PluginProcessor::service_message_thread() {
     if (s.variation < 1) {
         s.variation = 1;
     }
+    // A program or variation request is the host parameter's value (the
+    // editor's commands set it, as automation does) while the scheduler holds
+    // or runs it, or while the audio side has not seen it yet: the cases in
+    // which the write-back leaves the parameter alone (writeback.hpp, 2 and 3).
+    auto requested = [&](int p) {
+        lexparams::SliderRange none;
+        int value = lexparams::toInt(p, params_[p]->getValue(), none);
+        bool waiting = (pub.pendingMask >> p & 1u) != 0 || value != lexparams::toInt(p, pub.hostSeen[p], none);
+        return waiting ? value : -1;
+    };
+    s.requestedProgram = requested(lexparams::kProgram);
+    s.requestedVariation = std::max(0, requested(lexparams::kVariation));
     lexplug::MachineSink::Texts texts = sink_.texts().read();
     for (int k = 0; k < lexparams::kSliders; k++) {
         s.stored[k] = pub.machine.stored[k];

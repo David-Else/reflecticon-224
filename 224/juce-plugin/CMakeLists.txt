@@ -240,3 +240,10 @@ target_link_libraries(offline_realtime PRIVATE ${PLUGIN_TARGET} juce::juce_audio
 juce_add_console_app(editor_shot PRODUCT_NAME "editor_shot")
 target_sources(editor_shot PRIVATE tests/offline_realtime/editor_shot.cpp)
 target_link_libraries(editor_shot PRIVATE ${PLUGIN_TARGET} juce::juce_audio_utils)
+
+# The editor's dropdowns on a booted machine: picks reach the machine when a
+# refresh comes before JUCE reports them, and are shown until they are carried
+# out (issue #11). Needs the ROMs: dropdown_check ROM_DIR.
+juce_add_console_app(dropdown_check PRODUCT_NAME "dropdown_check")
+target_sources(dropdown_check PRIVATE tests/offline_realtime/dropdown_check.cpp)
+target_link_libraries(dropdown_check PRIVATE ${PLUGIN_TARGET} juce::juce_audio_utils)
