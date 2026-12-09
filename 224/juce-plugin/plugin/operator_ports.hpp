@@ -61,6 +61,12 @@ public:
         out = know_;
     }
 
+    void panelUsed() override {
+        stale_ = true;
+        know_.program = -1;
+        know_.variation = 0;
+    }
+
 protected:
     template <typename Make>
     bool start(Make make) {
@@ -100,6 +106,7 @@ protected:
     op::Machine machine_;
     int root_ = -1;
     OperatorKnowledge know_;
+    bool stale_ = false;   // the hardware panel was played since the operator last looked (panelUsed)
 };
 
 // ---------------------------------------------------------------------
@@ -107,7 +114,39 @@ protected:
 // ---------------------------------------------------------------------
 class LarcPort final : public MachinePort {
 public:
-    explicit LarcPort(Engine &engine) : MachinePort(engine), op_(machine_) {}
+    LarcPort(Engine &engine, const lexcat::Catalog *catalog) : MachinePort(engine), op_(machine_), catalog_(catalog) {}
+
+    // The display may show anything after the panel (a slider, a prompt, the
+    // program's name), so the RAM reader's "Bn Pm Vv" match cannot tell the
+    // program: while the panel's changes are unseen, take the firmware's
+    // loaded bank, program and variation (0x3C42-0x3C44 on v8.1A and v8.21,
+    // larc.js LOADED), read afresh at every look (a program the panel loads
+    // lands there some frames after its key).
+    void describe(OperatorKnowledge &out) const override {
+        out = know_;
+        if (stale_) {
+            loaded(out);
+        }
+    }
+
+    void loaded(OperatorKnowledge &out) const {
+        if (catalog_ == nullptr) {
+            return;
+        }
+        int bank = machine_.peek(kLoaded);
+        int number = machine_.peek(kLoaded + 1);
+        int variation = machine_.peek(kLoaded + 2);
+        for (size_t i = 0; i < catalog_->programs.size(); i++) {
+            const lexcat::Program &p = catalog_->programs[i];
+            if (p.bank == bank && p.program == number) {
+                out.program = int32_t(i);
+                if (variation >= 1 && variation <= 8) {
+                    out.variation = variation;
+                }
+                return;
+            }
+        }
+    }
 
     // After the boot: read the toggles (PARAM taps), as app.js startEasyUI.
     bool startup() override {
@@ -142,6 +181,21 @@ public:
     }
 
 private:
+    static constexpr uint16_t kLoaded = 0x3c42;
+
+    // Before a task after the panel was played: where the firmware is, and
+    // no 2nd F left pending (larc.js resync).
+    static op::Task<void> resync(LarcPort *self) {
+        self->loaded(self->know_);
+        self->stale_ = false;
+        op::LarcOperator &op = self->op_;
+        op.current.bank = self->machine_.peek(kLoaded);
+        op.current.program = self->machine_.peek(kLoaded + 1);
+        op.current.variation = self->machine_.peek(kLoaded + 2);
+        op.currentPage = self->machine_.peek(op::larc::PAGE) + 1;
+        co_await op::caught(op.cancelShift());
+    }
+
     static void learn(OperatorKnowledge &know, const op::Toggles &toggles) {
         for (int k = 0; k < 3; k++) {
             if (toggles.value[k] >= 0) {
@@ -161,6 +215,9 @@ private:
     }
 
     static op::Task<void> select_task(LarcPort *self, int index, int bank, int number) {
+        if (self->stale_) {
+            co_await resync(self);
+        }
         op::LarcOperator &op = self->op_;
         bool loaded = false;
         for (int attempt = 0; attempt < 3 && !loaded; attempt++) {
@@ -180,6 +237,9 @@ private:
     }
 
     static op::Task<void> variation_task(LarcPort *self, int variation) {
+        if (self->stale_) {
+            co_await resync(self);
+        }
         op::Result<bool> result = co_await op::caught(self->op_.loadVariation(variation));
         if (result.ok && result.value) {
             self->know_.variation = variation;
@@ -188,12 +248,18 @@ private:
     }
 
     static op::Task<void> move_task(LarcPort *self, int page, int slot, int raw) {
+        if (self->stale_) {
+            co_await resync(self);
+        }
         op::Result<op::Echo> result = co_await op::caught(self->op_.moveSlider(page, unsigned(slot), unsigned(raw)));
         heard(self->know_, page, slot, result);
         co_await settle(self);
     }
 
     static op::Task<void> toggle_task(LarcPort *self, int toggle, bool on) {
+        if (self->stale_) {
+            co_await resync(self);
+        }
         OperatorKnowledge &know = self->know_;
         if (toggle == lexparams::kMute) {
             // The MUTE key toggles; the state is what it last showed.
@@ -214,6 +280,7 @@ private:
     }
 
     op::LarcOperator op_;
+    const lexcat::Catalog *catalog_;
 };
 
 // ---------------------------------------------------------------------
@@ -250,7 +317,27 @@ public:
     }
 
 private:
+    // Before a task after the panel was played: the working record's program
+    // and variation, and the page (panel.js resync).
+    static void resync(PanelPort *self) {
+        self->stale_ = false;
+        op::PanelOperator &op = self->op_;
+        op.current.identity = self->machine_.peek(kRecord);
+        uint8_t mask = self->machine_.peek(kVariationMask);
+        for (int v = 0; v < 8; v++) {
+            if (mask == (1u << v)) {
+                op.current.variation = v + 1;
+            }
+        }
+        op.currentPage = self->machine_.peek(op::panel::PAGE) + 1;
+    }
+    static constexpr uint16_t kRecord = 0x3c9a;          // ram_reader.hpp kPanelRecord
+    static constexpr uint16_t kVariationMask = 0x3c58;   // ram_reader.hpp kPanelVariation
+
     static op::Task<void> select_task(PanelPort *self, int index, unsigned identity) {
+        if (self->stale_) {
+            resync(self);
+        }
         op::Result<bool> result = co_await op::caught(self->op_.selectProgram(identity));
         if (result.ok && result.value) {
             self->know_.program = index;
@@ -260,6 +347,9 @@ private:
     }
 
     static op::Task<void> variation_task(PanelPort *self, int variation) {
+        if (self->stale_) {
+            resync(self);
+        }
         op::Result<bool> result = co_await op::caught(self->op_.loadVariation(variation));
         if (result.ok && result.value) {
             self->know_.variation = variation;
@@ -268,6 +358,9 @@ private:
     }
 
     static op::Task<void> move_task(PanelPort *self, int page, int slot, int raw) {
+        if (self->stale_) {
+            resync(self);
+        }
         op::Result<op::Echo> result = co_await op::caught(self->op_.moveSlider(page, unsigned(slot), unsigned(raw)));
         heard(self->know_, page, slot, result);
         co_await settle(self);
@@ -315,7 +408,21 @@ public:
     }
 
 private:
+    // Before a task after the panel was played: the loaded program, every
+    // button released and the SHIFT latch off (panel224.js resync).
+    static op::Task<void> resync(Panel224Port *self) {
+        self->stale_ = false;
+        op::Panel224Operator &op = self->op_;
+        op.current.identity = self->machine_.peek(op.layout().PROGRAM) & 0x3fu;
+        op.current.variation = 1;
+        op.currentPage = 1;
+        co_await op::caught(op.cancelShift());
+    }
+
     static op::Task<void> select_task(Panel224Port *self, int index, unsigned identity) {
+        if (self->stale_) {
+            co_await resync(self);
+        }
         op::Result<bool> result = co_await op::caught(self->op_.selectProgram(identity));
         if (result.ok && result.value) {
             self->know_.program = index;
@@ -325,11 +432,17 @@ private:
     }
 
     static op::Task<void> variation_task(Panel224Port *self) {
+        if (self->stale_) {
+            co_await resync(self);
+        }
         co_await op::caught(self->op_.loadVariation(1));
         co_await settle(self);
     }
 
     static op::Task<void> move_task(Panel224Port *self, int page, int slot, int raw) {
+        if (self->stale_) {
+            co_await resync(self);
+        }
         op::Result<op::Echo> result = co_await op::caught(self->op_.moveSlider(page, unsigned(slot), unsigned(raw)));
         heard(self->know_, page, slot, result);
         co_await settle(self);
@@ -337,6 +450,9 @@ private:
 
     // (The toggles themselves are read from RAM: RamReader.)
     static op::Task<void> toggle_task(Panel224Port *self, int toggle, bool on) {
+        if (self->stale_) {
+            co_await resync(self);
+        }
         co_await op::caught(self->op_.setToggle(toggle, on));
         co_await settle(self);
     }

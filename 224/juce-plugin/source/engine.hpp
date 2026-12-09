@@ -104,6 +104,16 @@ public:
         return host_->remote.connected;
     }
 
+    // The LARC's four indicator bytes: the last four data bytes after an 0xC0
+    // command, the two dot-bar meters at the right of its display. Bytes 0-1
+    // are the left bar and 2-3 the right, each a 16-bit word, low byte first,
+    // bit k = dot k from the left (read off v8.1A and v8.21 with a tone at
+    // known levels: two dots per 6 dB, 13 at clipping, a falling peak dot,
+    // dots 14-15 blinking while the converters clip).
+    const uint8_t *larc_indicators() const {
+        return host_->remote.indicators.data();
+    }
+
     uint64_t cycles() const {
         return host_->cycles;
     }

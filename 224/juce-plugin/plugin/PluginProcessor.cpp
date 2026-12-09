@@ -252,6 +252,19 @@ public:
         }
     }
 
+    void panelKey(int id, bool down) override {
+        p_.panel_.push_key(id, down);
+    }
+    void panelSlider(int slot, int value) override {
+        p_.panel_.push_fader(slot, value);
+    }
+    void setHardwareView(bool on) override {
+        p_.hardware_view_.store(on);
+    }
+    bool hardwareView() const override {
+        return p_.hardware_view_.load();
+    }
+
 private:
     lexparams::SliderRange range() const {
         lexparams::Published s = p_.scheduler_.channel().read();
@@ -709,6 +722,9 @@ void PluginProcessor::render_chunk(const float *l, const float *r, float *out_l,
 
 void PluginProcessor::render(const float *l, const float *r, float *out_l, float *out_r, int frames) {
     scheduler_.run(sink_, frames, [&](int offset, int count, bool) {
+        if (live_ != nullptr && !stopped_now_) {
+            panel_.service(sink_, scheduler_);
+        }
         render_chunk(l + offset, r + offset, out_l + offset, out_r + offset, count);
     });
 }
@@ -751,6 +767,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
         live_ = next;
         stopped_now_ = false;
         sink_.attach(live_);
+        sink_.set_holding(false);
+        panel_.attach(live_);
         sink_.set_stopped(false);
         scheduler_.machineReplaced();
         if (live_->restored) {
@@ -795,6 +813,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     }
     machine_frame_.store(live_->session.frame(), std::memory_order_relaxed);
     publish_meters();
+    panel_.publish(live_->port->busy());
 }
 
 // ---------------------------------------------------------------------

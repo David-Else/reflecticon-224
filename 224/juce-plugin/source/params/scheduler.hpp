@@ -129,6 +129,12 @@ public:
     virtual bool ready() const = 0;
     // An operator task is running (the Machine's root task is not done).
     virtual bool busy() const = 0;
+    // No new task may start now, though none runs: the hardware panel is in
+    // use (a key held, or played moments ago), and a task's keys would mix
+    // with the player's. Requests wait in the pending table meanwhile.
+    virtual bool holding() const {
+        return false;
+    }
 
     // Start one operator task (only called when ready() and !busy()). Return
     // false if it does not apply (no such program/variation/slider in the
@@ -269,6 +275,14 @@ public:
             inFlight_ = -1;
             machine_ = MachineState{};
         }
+    }
+
+    // The machine changed by other means than a task (the hardware panel
+    // played its keys straight to it): read its state again at the next grid
+    // point where no task is in flight and the sink is not busy, and publish
+    // it, so that the write-back carries it to the host parameters.
+    void requestRefresh() {
+        refreshWanted_ = true;
     }
 
     // Render `frames` internal frames: render(offset, count, gridEnd) renders
@@ -547,8 +561,13 @@ private:
                 inFlight_ = -1;
                 lastEnd_ = frame_;
                 refresh(sink);
+                refreshWanted_ = false;
             }
-            if (inFlight_ < 0 && !sink.busy() && frame_ - lastEnd_ >= config_.minGapFrames) {
+            if (refreshWanted_ && inFlight_ < 0 && !sink.busy()) {
+                refresh(sink);
+                refreshWanted_ = false;
+            }
+            if (inFlight_ < 0 && !sink.busy() && !sink.holding() && frame_ - lastEnd_ >= config_.minGapFrames) {
                 dispatch(sink);
             }
         }
@@ -620,6 +639,7 @@ private:
     uint64_t directDirty_ = 0;
 
     uint64_t dispatched_ = 0;
+    bool refreshWanted_ = false;
     uint64_t dropped_ = 0;
     uint64_t rejected_ = 0;
     uint64_t hostChanges_ = 0;

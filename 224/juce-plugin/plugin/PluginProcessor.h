@@ -26,6 +26,7 @@
 // (operator_port.hpp); until then operator tasks are refused.
 #pragma once
 #include "live_machine.hpp"
+#include "panel_driver.hpp"
 #include "rate_bridge.hpp"
 #include "session.hpp"
 #include "../editor/ui_interface.hpp"
@@ -113,6 +114,10 @@ public:
 
     // For the editor (message thread).
     void readUiSnapshot(lexui::UiSnapshot &out) const;
+    // The hardware panel's live state (any thread; the panel reads it at its own rate).
+    lexui::UiPanel readPanel() const {
+        return panel_.read();
+    }
     lexui::UiCommands &uiCommands();
     juce::AudioProcessorValueTreeState &parameters() {
         return apvts_;
@@ -179,6 +184,7 @@ private:
     lexplug::DirectMix mix_;
     lexplug::MachineSink sink_{mix_};
     lexparams::Scheduler scheduler_;
+    lexplug::PanelDriver panel_;             // the hardware panel's keys and displays (see panel_driver.hpp)
     lexplug::LiveMachine *live_ = nullptr;
     bool stopped_now_ = false;
     Meters meters_{};
@@ -223,6 +229,7 @@ private:
     std::unique_ptr<Commands> commands_;
     lexparams::Seqlock<lexui::UiSnapshot> ui_;
     uint32_t ui_serial_ = 0;
+    std::atomic<bool> hardware_view_{false};   // the editor shows the hardware panel (kept for the next editor)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

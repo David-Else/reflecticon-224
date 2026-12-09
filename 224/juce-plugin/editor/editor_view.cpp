@@ -889,15 +889,51 @@ private:
 // ---------------------------------------------------------------------------
 
 EditorView::EditorView(const lexcat::CatalogLibrary &catalogs, const lexcat::ParamHelp &help, SnapshotReader read,
-                       UiCommands &commands)
+                       UiCommands &commands, PanelReader panel)
     : catalogs_(catalogs), help_(help), read_(std::move(read)), commands_(commands) {
     content_ = std::make_unique<Content>(*this);
     viewport_.setViewedComponent(content_.get(), false);
     viewport_.setScrollBarsShown(true, false);
     addAndMakeVisible(viewport_);
-    setSize(1040, 820);
+    if (panel) {
+        panel_ = std::make_unique<HardwarePanel>(std::move(panel), commands_);
+        addChildComponent(*panel_);
+        modeButton_.setTooltip("Switch between the hardware panel (the remote's keys, displays and LEDs) and the easy "
+                               "controls");
+        modeButton_.onClick = [this] { setHardwareView(!hardware_); };
+        addAndMakeVisible(modeButton_);
+        panelStatus_.setFont(font(13.0f, false));
+        addChildComponent(panelStatus_);
+        hardware_ = commands_.hardwareView();
+    }
+    setHardwareView(hardware_);
+    setSize(preferredSize().x, preferredSize().y);
     refresh();
     startTimerHz(20);
+}
+
+void EditorView::setHardwareView(bool hardware) {
+    hardware = hardware && panel_ != nullptr;
+    if (getWidth() > 0 && getHeight() > 0) {
+        sizes_[hardware_ ? 1 : 0] = {getWidth(), getHeight()};   // back to this size on the way back
+    }
+    hardware_ = hardware;
+    if (panel_ != nullptr) {
+        commands_.setHardwareView(hardware);
+        panel_->setVisible(hardware);   // hidden, it lets go of its keys
+        panelStatus_.setVisible(hardware);
+        modeButton_.setButtonText(hardware ? "Easy controls" : "Hardware panel");
+    }
+    viewport_.setVisible(!hardware);
+    resized();
+    refresh();
+    if (onPreferredSize) {
+        onPreferredSize(preferredSize().x, preferredSize().y);
+    }
+}
+
+juce::Point<int> EditorView::preferredSize() const {
+    return sizes_[hardware_ ? 1 : 0];
 }
 
 EditorView::~EditorView() {
@@ -911,6 +947,37 @@ void EditorView::refresh() {
         read_(s);
     }
     content_->apply(s);
+    if (hardware_) {
+        applyPanelStatus(s);
+    }
+}
+
+// The hardware view's one line: the running firmware, or what is wrong.
+void EditorView::applyPanelStatus(const UiSnapshot &s) {
+    juce::String text;
+    juce::Colour colour = juce::Colours::grey;
+    if (s.selectedRomSet >= 0 && s.selectedRomSet < s.romSetCount) {
+        text = cString(s.romSets[s.selectedRomSet].name, sizeof s.romSets[s.selectedRomSet].name);
+    }
+    switch (s.status) {
+    case UiStatus::MissingRoms:
+        text = "Missing ROMs: choose or drop your chip files (Easy controls)";
+        colour = juce::Colours::orangered;
+        break;
+    case UiStatus::MachineStopped:
+        text = "The machine stopped: running dry";
+        colour = juce::Colours::orangered;
+        break;
+    case UiStatus::Booting:
+        text << (text.isEmpty() ? "" : "  ") << "booting...";
+        break;
+    default:
+        break;
+    }
+    if (panelStatus_.getText() != text) {
+        panelStatus_.setText(text, juce::dontSendNotification);
+    }
+    panelStatus_.setColour(juce::Label::textColourId, colour);
 }
 
 int EditorView::contentHeight() const {
@@ -922,10 +989,27 @@ juce::Component &EditorView::content() {
 }
 
 void EditorView::resized() {
+    if (hardware_ && panel_ != nullptr) {
+        // Only the remote: a line above it (the firmware, the way back), the
+        // panel as large as the rest of the window allows, centred.
+        auto area = getLocalBounds().reduced(kMargin);
+        auto bar = area.removeFromTop(kRow);
+        modeButton_.setBounds(bar.removeFromRight(132));
+        panelStatus_.setBounds(bar.withTrimmedRight(8));
+        area.removeFromTop(10);
+        const juce::Point<float> mm = panel_->sizeMm();
+        const float scale = juce::jmin(float(area.getWidth()) / mm.x, float(area.getHeight()) / mm.y);
+        const int pw = int(std::floor(mm.x * scale)), ph = int(std::floor(mm.y * scale));
+        panel_->setBounds(area.getX() + (area.getWidth() - pw) / 2, area.getY(), pw, ph);
+        return;
+    }
     viewport_.setBounds(getLocalBounds());
     int width = getWidth() - viewport_.getScrollBarThickness();
     int height = content_->layout(width);
     content_->setSize(width, height);
+    if (panel_ != nullptr) {
+        modeButton_.setBounds(getWidth() - viewport_.getScrollBarThickness() - kMargin - 132, kMargin + 1, 132, kRow);
+    }
 }
 
 void EditorView::paint(juce::Graphics &g) {

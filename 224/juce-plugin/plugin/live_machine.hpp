@@ -19,7 +19,7 @@
 namespace lexplug {
 
 struct LiveMachine {
-    LiveMachine(int model, const lexcat::Catalog *catalog_) : session(model), catalog(catalog_) {
+    LiveMachine(int model_, const lexcat::Catalog *catalog_) : session(model_), catalog(catalog_), model(model_) {
         port = makeOperatorPort(session.engine, catalog);
     }
 
@@ -35,6 +35,7 @@ struct LiveMachine {
 
     Session session;
     const lexcat::Catalog *catalog;     // the set's catalog, or null (unrecognized set)
+    int model;                          // 0 the 224X/224XL, 1 the original 224
     std::unique_ptr<OperatorPort> port;
     RamReader reader;                   // prepared on the boot thread
     uint32_t job = 0;                   // the boot job that made it (PluginProcessor)
@@ -76,6 +77,13 @@ public:
     }
     bool busy() const override {
         return machine_ != nullptr && machine_->port->busy();
+    }
+    // The hardware panel is in use (PanelDriver): no new task.
+    bool holding() const override {
+        return holding_;
+    }
+    void set_holding(bool holding) {
+        holding_ = holding;
     }
 
     bool loadProgram(int index) override {
@@ -307,6 +315,7 @@ private:
     DirectMix &mix_;
     LiveMachine *machine_ = nullptr;
     bool stopped_ = false;
+    bool holding_ = false;
     lexparams::MachineState state_;
     bool load_started_ = false;
     int move_k_ = 0;

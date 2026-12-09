@@ -1,6 +1,7 @@
 // The plugin's editor: EditorView (editor/editor_view.hpp), fed
-// by the processor's UiSnapshot and sending the processor's UiCommands.
-// Resizable; the view scrolls its content.
+// by the processor's UiSnapshot and UiPanel and sending the processor's
+// UiCommands. Resizable; the view scrolls its content; switching between the
+// easy controls and the hardware panel sets the mode's window size.
 #pragma once
 #include "../editor/editor_view.hpp"
 #include <juce_audio_processors/juce_audio_processors.h>

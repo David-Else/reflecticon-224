@@ -181,7 +181,8 @@ target_sources(${PLUGIN_TARGET} PRIVATE
     plugin/PluginEditor.cpp
     plugin/embedded.cpp
     plugin/operator_port.cpp
-    editor/editor_view.cpp)
+    editor/editor_view.cpp
+    editor/hardware_panel.cpp)
 
 target_compile_definitions(${PLUGIN_TARGET}
     PUBLIC

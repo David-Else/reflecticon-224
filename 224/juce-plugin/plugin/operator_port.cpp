@@ -10,7 +10,7 @@ namespace lexplug {
 
 std::unique_ptr<OperatorPort> makeOperatorPort(Engine &engine, const lexcat::Catalog *catalog) {
     if (catalog != nullptr && catalog->remote == lexcat::Remote::Larc) {
-        return std::make_unique<LarcPort>(engine);
+        return std::make_unique<LarcPort>(engine, catalog);
     }
     if (catalog != nullptr && catalog->remote == lexcat::Remote::Panel) {
         return std::make_unique<PanelPort>(engine);

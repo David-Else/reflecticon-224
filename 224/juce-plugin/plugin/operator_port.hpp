@@ -99,6 +99,14 @@ public:
     virtual bool startup() {
         return false;
     }
+    // The hardware panel was played: keys, faders and pots went straight to
+    // the machine, so what the operator learned may no longer hold. Forget
+    // the program and variation it loaded (RAM decides again: readState) and
+    // read its own position back from RAM before its next task (the LARC's
+    // loaded program and page and a pending 2nd F, the 224X's record and
+    // page, the 224's program and SHIFT latch), as the web page's op.resync
+    // does. Called on the thread that renders, while !busy(); no allocation.
+    virtual void panelUsed() {}
 };
 
 // The stub: renders the engine directly (exactly what the machine does with
