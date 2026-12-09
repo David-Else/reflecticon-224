@@ -537,12 +537,20 @@ void Editor::layoutNative() {
             romsButton_.setBounds(bar.removeFromRight(140));
             bar.removeFromRight(8);
         }
-        presets_.setBounds(bar.removeFromRight(320));
-        if (auto* m = mixRow()) {   // the kit's wet/dry, under the panel's left end
+        // The presets menu at the panel's right end, the kit's wet/dry under its left. Under a panel
+        // too narrow for both at full width (the DRE-2000's is 170 mm) the menu keeps only room for
+        // its word and arrow (the list it opens is as wide as its names), or gives way to the ROMs
+        // button, which does its job until the ROMs load; the readout room for "100 % wet"; and
+        // the slider takes what is left.
+        auto* m = mixRow();
+        const bool narrow = m && bar.getWidth() < 48 + 280 + 10 + 96 + 12 + 320;
+        presets_.setBounds(bar.removeFromRight(!narrow ? 320 : romsShown_ ? 0 : 120));
+        if (m) {
+            const int readW = narrow ? 80 : 96;
             m->name.setBounds(bar.removeFromLeft(48));
-            m->control()->setBounds(bar.removeFromLeft(280));
+            m->control()->setBounds(bar.removeFromLeft(std::clamp(bar.getWidth() - 10 - readW - 12, 0, 280)));
             bar.removeFromLeft(10);
-            m->readout.setBounds(bar.removeFromLeft(96));
+            m->readout.setBounds(bar.removeFromLeft(readW));
         }
         b.removeFromTop(8);
         status_.setBounds(b.removeFromTop(20));
