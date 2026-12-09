@@ -7,7 +7,7 @@
 // A Unit is one booted machine and its driver's state. The control thread builds a unit (boot,
 // repairs, start-up), types the current target into it before anyone hears it, then hands it to
 // the audio thread (pending -> current -> retired, as kit::Host does with machines). A change of
-// the machine options (RAM fit, pitch boards, analog stages, smooth pitch) builds a new unit.
+// the machine options (RAM fit, pitch boards, analog stages, smooth pitch, converters) builds a new unit.
 //
 // Keypad (RMX16-style probes on this core, 2026-11-12):
 //   A/B digits #     delay in whole ms; the display shows it right-aligned (" 250"). No range check:
@@ -71,7 +71,10 @@ struct Knobs {
 struct Options {
     uint8_t opts = 0xFF;   // E3 PB option links (see opts_for)
     bool analog = false, interp = false;
-    bool operator==(const Options& o) const { return opts == o.opts && analog == o.analog && interp == o.interp; }
+    int conv = 0;          // converters: 0 ideal, 1 typical unit, 2 worn unit (ConvFlaws::preset)
+    bool operator==(const Options& o) const {
+        return opts == o.opts && analog == o.analog && interp == o.interp && conv == o.conv;
+    }
 };
 
 // The option-link byte for a RAM fit per channel (words: 4096, 16384, 32768 or 65536) and the
@@ -122,6 +125,8 @@ public:
         m->ac.set_mclk(10.24);
         m->ac.ac_analog = o.analog ? 1 : 0;
         m->ac.ac_interp = o.interp ? 1 : 0;
+        m->ac.ac_conv.preset(o.conv);
+        m->ac.ac_conv_on = o.conv ? 1 : 0;
         m->ac.ac_vco = 1;   // always on the VCO timebase, so the XTAL/VCO switch can move live
         m->ac.ac_vco_speed = 1.0;
         m->ac.ac_vco_depth = 0.0;

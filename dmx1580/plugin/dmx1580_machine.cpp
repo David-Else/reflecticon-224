@@ -17,7 +17,7 @@ enum P {
     InA, InB, FbGainA, FbGainB, FbFilterA, FbFilterB, Out,
     Vco, VcoSpeed, VcoDepth,
     PhaseA, MonoIn, MixOut, LockIn, Trigger,
-    Ram, Boards, Analog, Smooth,
+    Ram, Boards, Analog, Smooth, Converters,
     NumParams
 };
 
@@ -129,6 +129,8 @@ public:
         o.param[Boards] = two ? "two" : "one (B has no pitch)";
         o.param[Analog] = v_[Analog] > 0.5f ? "on" : "off";
         o.param[Smooth] = v_[Smooth] > 0.5f ? "on" : "off";
+        static const char* const kConv[3] = {"ideal", "typical unit (in spec)", "worn unit (out of spec)"};
+        o.param[Converters] = kConv[std::clamp(int(std::lround(v_[Converters])), 0, 2)];
         if (!s.valid) return o;
         // the display and the LEDs under it (A, B: the channel; C: pitch entry). The VCO's rate LED
         // blinks once per cycle and is left out (a moment's light, not a setting).
@@ -176,7 +178,7 @@ public:
     // The unit had nine user stores and no factory programs. These are ours: set-ups from the user
     // manual's section 2.5 (marked "manual") and a few more. They set the panel and keypad (the first
     // 19 parameters, through Trigger) and the kit's wet/dry, never the unit options (RAM, boards,
-    // analog stages, smooth pitch). F/B gain is pot rotation: the loop gain is ~0.64 at 70 %, ~0.95 at
+    // analog stages, smooth pitch, converters). F/B gain is pot rotation: the loop gain is ~0.64 at 70 %, ~0.95 at
     // 80 % (fb_gain_law), so the repeats run away a little past 80. The manual's VCO ADT is 18 ms with
     // depth on '9' and speed '2'-'3': depth 9/10 taken as 18 %, and the knob's speed scale is unknown,
     // so 0.6 Hz, which swings the pitch ~1.2 % (18 ms x 18 % x 2 pi f), near its 1.015 pitch-change ADT.
@@ -235,6 +237,7 @@ private:
         o.opts = dmxkit::opts_for(kWords[ri], v[Boards] > 0.5f);
         o.analog = v[Analog] > 0.5f;
         o.interp = v[Smooth] > 0.5f;
+        o.conv = std::clamp(int(std::lround(v[Converters])), 0, 2);
         return o;
     }
     static dmxkit::Target target_for(const std::vector<float>& v) {
@@ -319,6 +322,7 @@ kit::Info make_info() {
         {"boards", "Pitch boards", K::Choice, 0, 1, 1, {"one", "two"}, ""},
         {"analog", "Analog stages", K::Bool, 0, 1, 1, {}, ""},   // on: the tone is in these (2026-11-24)
         {"smooth", "Smooth pitch (later units)", K::Bool, 0, 1, 0, {}, ""},
+        {"converters", "Converters", K::Choice, 0, 2, 0, {"ideal", "typical unit", "worn unit"}, ""},
     };
     kit::tempo_sync(i.params, {"delayA", "delayB", "vcoSpeed"});
     kit::group(i.params, "Channel A", {{"delayA", "Delay"}, {"pitchA", "Pitch"}, {"inA", "Input"},
@@ -328,7 +332,8 @@ kit::Info make_info() {
     kit::group(i.params, "VCO", {{"vco", "XTAL/VCO"}, {"vcoSpeed", "Speed"}, {"vcoDepth", "Depth"}});
     kit::group(i.params, "Lock-in", {{"lockin", "Lock In"}, {"trigger", "Trigger"}});
     kit::group(i.params, "In / Out", {{"out", "Output"}, {"monoIn", "Mono input"}, {"mixOut", "Sum outputs"}});
-    kit::group(i.params, "Unit", {{"ram", "RAM"}, {"boards", "Pitch boards"}, {"analog", "Analog"}, {"smooth", "Smooth pitch"}});
+    kit::group(i.params, "Unit", {{"ram", "RAM"}, {"boards", "Pitch boards"}, {"analog", "Analog"}, {"smooth", "Smooth pitch"},
+                                  {"converters", "Converters"}});
     i.groups = {"Channel A", "Channel B", "VCO", "Lock-in", "In / Out", "Unit"};
     i.mix_group = "In / Out";
     kit::describe(i.params, {
@@ -378,6 +383,10 @@ kit::Info make_info() {
          "Models the input filters, the DAC's track-and-hold and the output filters from the schematics (on by default). Off: the digital path alone."},
         {"smooth",
          "Interpolates the pitch changer's reads: smoother pitch shifts, a guess at what later units did."},
+        {"converters",
+         "The ADC and DAC's own small errors, which the feedback loop sends round again on every repeat. Ideal: perfect "
+         "converters. Typical unit: parts inside their datasheet specs; long, loud feedback trails pick up a little grit. "
+         "Worn unit: parts at or past their limits; repeats get audibly gritty, and quiet trails die away sooner."},
     });
     i.roms = {
         {"DMX23-3 (processor board)", {2048}, {{"ae7dcbdcf6503990fa8e241f31dfef289a0f37507befb105da9ef409f9697766", "DMX23-3"}}, {"dmx23", "dmx-23"}},

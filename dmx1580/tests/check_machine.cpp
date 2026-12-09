@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
         if (!ok) fails++;
     };
     enum { DelayA, DelayB, PitchA, PitchB, InA, InB, FbGainA, FbGainB, FbFilterA, FbFilterB, Out, Vco, VcoSpeed, VcoDepth, PhaseA, MonoIn,
-           MixOut, LockIn, Trigger, Ram, Boards, Analog, Smooth };
+           MixOut, LockIn, Trigger, Ram, Boards, Analog, Smooth, Converters };
     std::vector<float> defaults;
     for (auto& p : t.info.params) defaults.push_back(p.def);
 
@@ -65,6 +65,49 @@ int main(int argc, char** argv) {
                 .write(reinterpret_cast<const char*>(raw.data()), std::streamsize(raw.size() * sizeof(float)));
             std::printf("  wrote %s\n", argv[2]);
         }
+    }
+
+    std::printf("1b. converters: ideal, typical and worn units round a feedback loop\n");
+    {
+        // analog stages on, both F/B gains at 75 % (loop gain ~0.8), 1 s of noise then 2 s of trail
+        auto run = [&](int conv) {
+            dmxkit::Unit u;
+            const uint8_t* p[4] = {roms.bytes(0).data(), roms.bytes(1).data(), roms.bytes(2).data(), roms.bytes(3).data()};
+            std::string err;
+            dmxkit::Options o;
+            o.analog = true;
+            o.conv = conv;
+            std::vector<float> out;
+            if (!u.boot(p, kPatches, o, &err)) return out;
+            dmxkit::Knobs k;
+            k.fb_gain[0] = k.fb_gain[1] = 0.75f;
+            u.set_knobs(k);
+            uint32_t s = 7;
+            std::vector<float> a(400), b(400), x(400), y(400);
+            for (int blk = 0; blk < 3 * 40000 / 400; blk++) {
+                for (int i = 0; i < 400; i++) {
+                    const float g = blk < 100 ? 1.f : 0.f;
+                    a[size_t(i)] = g * lcg_noise(s), b[size_t(i)] = g * lcg_noise(s);
+                }
+                u.render(a.data(), b.data(), x.data(), y.data(), 400);
+                for (int i = 0; i < 400; i++) out.push_back(x[size_t(i)]), out.push_back(y[size_t(i)]);
+            }
+            return out;
+        };
+        auto ideal = run(0), ideal2 = run(0), typ = run(1), worn = run(2);
+        check(!ideal.empty() && ideal == ideal2, "ideal is repeatable");
+        auto rel = [&](const std::vector<float>& v) {   // difference from ideal over the trail, dB
+            double e = 0, d = 0;
+            for (size_t i = 2 * 40000; i < v.size() && i < ideal.size(); i++) {
+                e += double(ideal[i]) * ideal[i];
+                d += double(v[i] - ideal[i]) * (v[i] - ideal[i]);
+            }
+            return e > 0 && std::isfinite(d) ? 10 * std::log10(std::max(d, 1e-30) / e) : 1e9;
+        };
+        const double rt = rel(typ), rw = rel(worn);
+        std::printf("  trail differs from ideal by %.1f dB (typical), %.1f dB (worn)\n", rt, rw);
+        check(typ.size() == ideal.size() && rt < -10 && rt > -120, "typical unit: close to ideal, not identical");
+        check(worn.size() == ideal.size() && rw > rt && rw < 0, "worn unit: further from ideal than typical");
     }
 
     std::printf("2. typed settings, read back from the display\n");

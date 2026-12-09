@@ -39,6 +39,7 @@
 // Input for the analog / VCO paths comes from a Source (see below), read at real time.
 #pragma once
 #include "../i8086.h"
+#include "conv_flaws.hpp"
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -253,6 +254,11 @@ public:
         uint16_t w1 = ac_ram[ch][(i0 + 1) & mask];
         return units2word((1 - f) * word2units(w0) + f * word2units(w1));
     }
+    // converter imperfections (conv_flaws.hpp), per instance: with ac_conv_on = 0 these are the
+    // ideal adc() and word2units(). Machine::stream_in and the outputs go through them.
+    ConvFlaws ac_conv; int ac_conv_on = 0;
+    double out_units(uint16_t w) const { return ac_conv_on ? ac_conv.dac_units(w) : word2units(w); }
+    uint16_t adc_unit(double v) const { return ac_conv_on ? ac_conv.adc(v) : adc(v); }
     static uint16_t adc(double v) {          // sampler + ADC3, v in volts
         const double vt = 15.0 * 100.0 / 3100.0;
         int r = (v > 8 * vt || v < -8 * vt) ? 0 : (v > 4 * vt || v < -4 * vt) ? 1 : (v > 2 * vt || v < -2 * vt) ? 2 : 3;
@@ -597,7 +603,7 @@ private:
         emit(io, j, x);
     }
     void out_stage(double te, uint16_t a, uint16_t b) {
-        double nv[2] = {word2units(a) * (10.0 / 16384), word2units(b) * (10.0 / 16384)};
+        double nv[2] = {out_units(a) * (10.0 / 16384), out_units(b) * (10.0 / 16384)};
         if (!ac_o_started) {         // first dump: start the clocks here
             ac_o_started = 1; ac_o_mark = ac_o_tau0 = ac_o_prev_t = te; ac_o_n = 0;
             for (int ch = 0; ch < 2; ch++) { ac_o_h[ch] = nv[ch]; ac_o_y[ch][0] = ac_o_y[ch][1] = 0; }

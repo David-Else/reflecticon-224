@@ -334,7 +334,7 @@ private:
             // input card.
             fb = m->ac.dac_volts(ch); hp = m->ac.dac_volts_hp(ch);
         } else {
-            fb = AudioCore::word2units(ch ? m->ac.ac_out_b : m->ac.ac_out_a) * (10.0 / 16384);
+            fb = m->ac.out_units(ch ? m->ac.ac_out_b : m->ac.ac_out_a) * (10.0 / 16384);
             // the F/B FILTER high-pass at the frame rate (one-pole bilinear, warped to 7.96 kHz)
             double k = std::tan(M_PI * AudioCore::FB_HP_HZ / m->ac.ac_fs), b0 = 1 / (1 + k), a1 = (k - 1) / (1 + k);
             hp = b0 * (fb - m->s_hpx[ch]) - a1 * m->s_hpy[ch];
@@ -348,14 +348,14 @@ private:
         }
         float a = (float)std::fabs(v) * 0.1f;
         if (a > m->s_peak[ch]) m->s_peak[ch] = a;
-        return AudioCore::adc(v);
+        return m->ac.adc_unit(v);
     }
     float s_gain[2] = {1.f, 1.f}, s_regen[2] = {0.f, 0.f}, s_peak[2] = {0.f, 0.f}, s_fbt[2] = {0.f, 0.f};
     bool s_fbanti[2] = {false, false}; double s_hpx[2] = {0, 0}, s_hpy[2] = {0, 0};
     static void stream_frame_out(void* io, int64_t fr, uint16_t a, uint16_t b) {
         Machine* m = static_cast<Machine*>(io); (void)fr;
         int64_t j = m->s_out_n++ & (STREAM_RING - 1);
-        m->s_out[0][j] = AudioCore::word2units(a) / 16384.f; m->s_out[1][j] = AudioCore::word2units(b) / 16384.f;
+        m->s_out[0][j] = (float)(m->ac.out_units(a) / 16384); m->s_out[1][j] = (float)(m->ac.out_units(b) / 16384);
     }
     static void stream_emit(void* io, int64_t jj, const double* x) {
         Machine* m = static_cast<Machine*>(io); (void)jj;
