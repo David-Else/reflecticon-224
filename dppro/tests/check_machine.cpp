@@ -10,7 +10,8 @@
 //      load; no allocation on the audio thread meanwhile; each chip's Out Level at its bottom silences the effect (its DC
 //      hold aside);
 //   5. the hardware panel: Select, the Value knob and Enter recall an effect the host adopts, the LEDs and digits;
-//   6. a session: the RAM and the edits across a reboot (the OS's Wake Up set to Restart, its default).
+//   6. a session: the RAM and the edits across a reboot (the OS's Wake Up set to Restart, its default), back on the
+//      main screen.
 //
 // check_machine ROM_DIR 456 runs only sections 4, 5 and 6; check_machine ROM_DIR tails measures every effect's tail.
 #define KIT_COUNT_ALLOCATIONS
@@ -381,6 +382,9 @@ int main(int argc, char** argv) {
             int differ = 0;
             for (size_t i = 0; i < before.param.size(); i++) differ += before.param[i] != after.param[i];
             check(differ == 0, "every readout the same (" + std::to_string(differ) + " differ)");
+            // a session's boot loads its effect before the splash, so its main screen can come later than a cold boot's
+            // (Engine::boot waits for it): on OpeninG NitE at 6.34 s
+            check(after.panel == before.panel, "the display the same, on the main screen: [" + after.panel + "]");
         }
     }
 

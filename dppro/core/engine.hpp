@@ -149,10 +149,25 @@ public:
         // while its load task works: an effect loaded with them held can come out wrong for good. 2121 MuLtiBand
         // CoMpresS (3-Band Comp/Lim on ESP-B) loaded so stays silent; loaded with them running it plays (research
         // notes 2026-12-07-2245). The load runs 0-1.1 s into a cold boot and 0.2-1.4 s into a session's.
-        for (const uint64_t end = u_->frames() + uint64_t(kBootSeconds * kRate); u_->frames() < end;) {
+        // The boot ends on the main screen. The splash stays up on the OS's LCD message timer (kMsgTimer: 80, counted
+        // down about every 50 ms; at 0 the main screen is drawn, notes 2026-12-07-1545 §1). A cold boot arms it at
+        // 1.97 s and has sent the main screen by 6.03 s. A session's boot arms it only once the effect it restores is
+        // loaded, so on 83 of the 134 ROM effects its main screen is not yet sent at kBootSeconds: DepTh oF SpaCe's at
+        // 6.20 s, the last (2066 ChordaL HarMoNy) at 6.81 s (notes 2026-12-09-1731). So the boot runs on past
+        // kBootSeconds until the timer has run out and the panel's line, one byte a millisecond, has sent the screen.
+        bool armed = false;
+        uint64_t ran_out = 0, bytes = 0, sent_at = 0;   // the frame the timer ran out; the panel's bytes, the last one's frame
+        const auto step = [&](uint64_t end) {
             u_->dsp = os_loading();
             u_->run(size_t(std::min<uint64_t>(kTick, end - u_->frames())), nullptr, nullptr);
-        }
+            if (u_->m.r32(kMsgTimer) != 0) armed = true;
+            else if (armed && !ran_out) ran_out = u_->frames();
+            if (u_->panel.bytes != bytes) bytes = u_->panel.bytes, sent_at = u_->frames();
+        };
+        const auto on_main_screen = [&] { return ran_out && sent_at > ran_out && u_->frames() - sent_at >= kPanelQuiet; };
+        const uint64_t start = u_->frames();
+        for (const uint64_t end = start + uint64_t(kBootSeconds * kRate); u_->frames() < end;) step(end);
+        for (const uint64_t end = start + uint64_t(kBootMaxSeconds * kRate); !on_main_screen() && u_->frames() < end;) step(end);
         u_->dsp = true;
         if (!loaded_.empty()) u_->m.w8(kWakeUp, loaded_[kWakeUp - kRamBase]);
         snapshot();
@@ -252,7 +267,10 @@ private:
     static constexpr uint64_t kSnapEvery = uint64_t(0.25 * kRate);  // RAM copies
     static constexpr int kMaxQueued = 4;                             // OS calls waiting before the driver sends more
     static constexpr double kKnobSpacing = 0.03;                     // panel knob detents, s apart (no acceleration)
-    static constexpr double kBootSeconds = 6.1;
+    static constexpr double kBootSeconds = 6.1;                      // at least: a cold boot's main screen is up by then
+    static constexpr double kBootMaxSeconds = 10.0;                  // at most, waiting for a session's main screen
+    static constexpr uint32_t kMsgTimer = 0x20040C;                  // the OS's LCD message timer (a long), the splash's
+    static constexpr uint64_t kPanelQuiet = uint64_t(0.02 * kRate);  // the panel's line idle this long: the screen is sent
 
     void take_wants() {
         Wants w;

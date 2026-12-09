@@ -45,7 +45,7 @@ impulse peaks 93, 100 and 184 samples late at 44.1, 48 and 96 kHz, the rate brid
 | `kKnobSpacing` | 30 ms between panel knob detents | above the OS's 5 ms debounce and its 20 ms acceleration threshold (notes 2026-12-07-1543), so each detent counts once |
 | `kHold` | 50 ms least key hold | a press no shorter than a person's; whether the OS takes shorter ones was not tried |
 | `kQuiet` | 0.8 s after the last key | the host's own edits wait while someone works the panel, then the panel's result is offered to the host |
-| `kBootSeconds` | 6.1 s of the OS before audio | its main screen comes at 5.9-6.0 s (notes 2026-12-07-1545 §6) |
+| `kBootSeconds`, `kBootMaxSeconds` | 6.1 s of the OS before audio, then on until its main screen is sent (at most 10 s) | a cold boot's main screen comes at 5.9-6.0 s (notes 2026-12-07-1545 §6). The splash stays up on the OS's LCD message timer ($20040C) for 4.0 s from when it is armed, then the main screen is drawn (§1); a session's boot (Restore) arms it only after loading its effect, so on 83 of the 134 ROM effects its main screen comes later, up to 6.81 s (notes 2026-12-09-1731), and the boot waits for it |
 | ESPs held at boot | except while the OS's load task works | 0.9 s of CPU instead of 2.1; the ESPs must run during a load, or 2121 MuLtiBand CoMpresS stays silent (notes 2026-12-07-2245). Before audio starts, the driver runs them throughout |
 | `kSnapEvery` | 0.25 s | how stale the RAM a session saves may be |
 | `kMaxQueued` | 4 OS calls | a knob drag sends its newest value, not a backlog |
