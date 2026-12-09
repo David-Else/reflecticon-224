@@ -450,6 +450,7 @@ kit::Info make_info() {
     i.rom_env = "DVP1_ROMPATH";
     i.inputs = 1;
     i.tail_seconds = 10;
+    i.own_mix = true;   // DIRECT LEVEL and EFFECT LEVEL are the panel's knobs: they are the wet/dry
     i.midi_input = true;
     i.hide_unused = true;
     using K = kit::Param;
@@ -502,7 +503,6 @@ kit::Info make_info() {
                                       {"effect", "Effect Level"}, {"output", "Total Level"}});
     i.groups = {"Program", "In / Out", "Formant", "Internal", "Harmonize", "Chord", "Shift Level", "Pitch EG", "DCA EG",
                 "MG", "Bend", "Portamento", "Chorus", "Unison", "Gate", "MIDI"};
-    i.mix_group = "In / Out";
     // Two pages: the program's parameters (11-74) and the unit's globals (81-88: gate, MIDI); Program
     // and In / Out on both. With no ROMs the paged boxes leave (nothing says which the mode uses), so
     // the editor is the ROM button, Mode and the levels.
