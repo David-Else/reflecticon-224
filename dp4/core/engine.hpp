@@ -369,14 +369,17 @@ public:
         publish();
     }
     // Control thread: the twelve Signal/Peak LEDs since the last call, input k's green, yellow, red at
-    // out[3k + 0..2], each the share of machine samples it was lit (0-255). All 0 before audio has run.
-    void take_level_leds(uint8_t out[12]) const {
+    // out[3k + 0..2], each the share of machine samples it was lit (0-255). Returns how many machine samples
+    // that was: 0 when no audio has run since the last call (all 0 then), which a caller polling faster than
+    // the host's blocks arrive sees between blocks (dp4_machine.cpp keeps the last reading then).
+    uint32_t take_level_leds(uint8_t out[12]) const {
         const uint32_t frames = level_frames_.exchange(0, std::memory_order_acquire);
         for (int k = 0; k < 4; k++)
             for (int j = 0; j < 3; j++) {
                 const uint32_t n = level_lit_[k][j].exchange(0, std::memory_order_relaxed);
                 out[3 * k + j] = frames ? uint8_t(std::min<uint64_t>(255, (uint64_t(n) * 255 + frames / 2) / frames)) : 0;
             }
+        return frames;
     }
     // The LEDs' thresholds as converter codes (full scale 32768) and holds in machine samples, from the
     // DP/4+ schematics (core/SOURCE.md, "The Signal/Peak LEDs", which lists what is assumed):

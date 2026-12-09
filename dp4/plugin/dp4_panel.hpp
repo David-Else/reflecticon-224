@@ -15,8 +15,9 @@
 // be LED numbers 7, 8, 14 and 15, which no call site or table in it names, and none lights after any of the
 // 52 configuration loads, check_machine section 9).
 //
-// Drawn but not driven (artwork): the front input 1 jack, the power switch and the handles. The DP/4+'s Phones
-// jack, Mic Gain and Mute Outputs buttons are not on the classic face (its button test has neither button).
+// Drawn but not driven (artwork): the front input 1 jack and the power switch. The handles are left off. The
+// DP/4+'s Phones jack, Mic Gain and Mute Outputs buttons are not on the classic face (its button test has neither
+// button).
 //
 // The panel's own controller is not emulated (its ROM is not dumped): the OS talks to it over the 6850
 // ACIA, whose commands are decoded (core/panel.h), so the display, digits and LEDs are what the OS
@@ -60,8 +61,7 @@ inline kit::PanelLayout dp4_layout() {
     using E = kit::PanelElement;
     // the photographs' colours; the lit LEDs and LCD from a straight photo of a powered unit by neutral light
     constexpr uint32_t kFace = 0xff1c1d1e, kWhite = 0xfff0f0ee, kGrey = 0xffa0a1a2, kTick = 0xffc4c5c6,
-                       kYellow = 0xfff8d43c, kRed = 0xffff2040, kGreen = 0xffb0d828, kDigitRed = 0xffff2a50,
-                       kBlack = 0xff060606;
+                       kYellow = 0xfff8d43c, kRed = 0xffff2040, kGreen = 0xffb0d828, kDigitRed = 0xffff2a50;
     kit::PanelLayout L;
     L.width = 483.0f;
     L.height = 88.9f;
@@ -141,21 +141,6 @@ inline kit::PanelLayout dp4_layout() {
             h.kind = E::Hole, h.x = x - 4.5f, h.y = y - 3.25f, h.w = 9.0f, h.h = 6.5f;
             add(h);
         }
-    // the handles: black loops 3.5 mm thick, fixed to the ears at y 11.5 and 79 (artwork)
-    for (const int side : {0, 1}) {
-        auto X = [&](float x) { return side ? 483.0f - x : x; };
-        constexpr float o = 8.5f, i = 12.0f, a = 21.0f, t0 = 9.8f, t1 = 13.3f, b0 = 77.6f, b1 = 81.1f, r = 7.0f, ri = r - (i - o);
-        // the outside edge then the inside one; mirrored, the arcs turn the other way
-        const int out = side ? 1 : 0, in = side ? 0 : 1;
-        const std::string d = fmt("M %.3f %.3f H %.3f A %.3f %.3f 0 0 %.0f %.3f %.3f V %.3f A %.3f %.3f 0 0 %.0f %.3f %.3f H %.3f V %.3f H %.3f "
-                                  "A %.3f %.3f 0 0 %.0f %.3f %.3f V %.3f A %.3f %.3f 0 0 %.0f %.3f %.3f H %.3f Z",
-                                  X(a), t0, X(o + r), r, r, out, X(o), t0 + r, b1 - r, r, r, out, X(o + r), b1, X(a), b0, X(i + ri),
-                                  ri, ri, in, X(i), b0 - ri, t1 + ri, ri, ri, in, X(i + ri), t1, X(a));
-        path(std::min(X(o), X(a)), t0, std::max(X(o), X(a)), b1, d, kBlack);
-        const float s0 = std::min(X(o + 0.8f), X(o + 1.4f)), s1 = std::max(X(o + 0.8f), X(o + 1.4f));
-        path(s0, t0 + r, s1, b1 - r, rect(s0, t0 + r, s1, b1 - r), 0xff3c3c3e);   // its sheen
-    }
-
     // the features, printed in grey under where the logo is
     text(27.8f, 28.7f, "24 bit dynamic effects", kGrey, 2.6f, E::Left);
     text(27.8f, 34.4f, "16 bit A/D - D/A", kGrey, 2.6f, E::Left);
@@ -339,12 +324,23 @@ inline kit::PanelLayout dp4_layout() {
         text(418.0f, 36.5f, "3 source", kWhite, 2.3f), text(439.2f, 36.5f, "4 source", kWhite, 2.3f);
     }
 
-    // the power switch: a black rocker in its bezel (artwork)
-    path(427.3f, 53.5f, 441.3f, 75.5f, round_rect(427.3f, 53.5f, 441.3f, 75.5f, 0.6f), 0xff3a3a3c);
-    path(427.8f, 54.0f, 440.8f, 75.0f, round_rect(427.8f, 54.0f, 440.8f, 75.0f, 0.5f), 0xff0b0b0c);
-    path(430.5f, 56.5f, 438.0f, 72.0f, rect(430.5f, 56.5f, 438.0f, 72.0f), 0xff1e1e20);
-    path(430.5f, 56.5f, 438.0f, 57.2f, rect(430.5f, 56.5f, 438.0f, 57.2f), 0xff4a4a4c);
-    path(430.5f, 64.0f, 438.0f, 72.0f, rect(430.5f, 64.0f, 438.0f, 72.0f), 0xff141416);
+    // the power switch (artwork), measured off the daylight photograph: a black bezel lit along its top and left
+    // edges, the rocker in its dark opening, pressed in at the bottom ("on" is the top): its upper end tilts out
+    // to the light as a lit facet with a bright lower edge, the face below it nearly black
+    path(427.0f, 53.1f, 442.2f, 75.6f, round_rect(427.0f, 53.1f, 442.2f, 75.6f, 0.8f), 0xff080809);          // the bezel's shadow
+    path(427.3f, 53.4f, 441.9f, 75.3f, round_rect(427.3f, 53.4f, 441.9f, 75.3f, 0.6f), 0xff161618);          // its face
+    path(427.7f, 53.5f, 441.5f, 53.9f, round_rect(427.7f, 53.5f, 441.5f, 53.9f, 0.2f), 0x70ffffff);          // its lit top edge
+    path(427.4f, 53.8f, 427.75f, 75.0f, rect(427.4f, 53.8f, 427.75f, 75.0f), 0x26ffffff);                    // and left edge
+    path(430.2f, 56.5f, 440.6f, 73.0f, round_rect(430.2f, 56.5f, 440.6f, 73.0f, 0.9f), 0xff030304);          // the opening
+    path(430.8f, 57.3f, 440.0f, 72.4f, round_rect(430.8f, 57.3f, 440.0f, 72.4f, 1.0f), 0xff141416);          // the rocker
+    path(430.85f, 60.6f, 431.15f, 71.6f, rect(430.85f, 60.6f, 431.15f, 71.6f), 0x16ffffff);                  // its left side
+    path(431.4f, 71.95f, 439.4f, 72.3f, round_rect(431.4f, 71.95f, 439.4f, 72.3f, 0.15f), 0x14ffffff);       // its bottom edge
+    path(431.0f, 57.5f, 439.8f, 60.4f,
+         "M 431.900 57.500 H 438.900 Q 439.300 57.500 439.400 57.900 L 439.800 60.400 H 431.000 L 431.400 57.900 Q 431.500 57.500 "
+         "431.900 57.500 Z",
+         0xff38383b);                                                                                       // the lit facet
+    path(431.0f, 60.05f, 439.8f, 60.4f, rect(431.0f, 60.05f, 439.8f, 60.4f), 0x60ffffff);                    // its lower edge
+    path(431.1f, 57.6f, 431.45f, 60.3f, "M 431.450 57.900 L 431.100 60.300 H 431.400 L 431.700 57.700 Z", 0x30ffffff);   // its left edge
     text(434.5f, 50.2f, "on", kWhite, 2.4f);
     text(434.5f, 81.2f, "power", kWhite, 2.4f);
     return L;

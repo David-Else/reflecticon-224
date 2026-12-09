@@ -90,6 +90,9 @@ preset from the host).
   −6 dB below full scale (`kLevelCode`: 1036, 8231, 16423 of 32768). Green is lit for a sample whose code
   reaches −30 dB. Yellow and red are lit from a code reaching −12 / −6 dB until their hold runs out
   (`kLevelHold`). An LED's brightness is the share of machine samples it was lit since the last poll.
+  The panel polls every 24 ms, more often than a host with long blocks runs the audio (2048 samples is
+  43 ms), so a poll with no new samples keeps the last reading; after 250 ms with none they go dark
+  (`dp4_machine.cpp`, `kLevelKeep`).
 
 | What | Value | Guards | Source |
 |---|---|---|---|

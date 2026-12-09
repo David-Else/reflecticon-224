@@ -329,10 +329,19 @@ public:
         s.leds.assign(kLeds, 0);
         for (int i = 0; i < kOsLeds; i++) s.leds[size_t(i)] = (lit >> i & 1) ? 255 : 0;
         // the Signal/Peak LEDs: lit by the gate array from the converters' codes, not the OS (Engine::take_level_leds,
-        // core/SOURCE.md); each the share of the machine's samples since the last poll that it was lit
+        // core/SOURCE.md); each the share of the machine's samples since the last poll that it was lit. The host polls
+        // every 24 ms, and a host's block can be longer than that (2048 samples is 43 ms): a poll that finds no new
+        // samples keeps the last reading, which otherwise went dark between blocks. After kLevelKeep with none the
+        // audio has stopped, and they go dark.
         uint8_t level[kLevelLeds];
-        engine_.take_level_leds(level);
-        for (int i = 0; i < kLevelLeds; i++) s.leds[size_t(LedLevel + i)] = level[i];
+        const auto now = std::chrono::steady_clock::now();
+        if (engine_.take_level_leds(level) > 0) {
+            std::copy(level, level + kLevelLeds, level_last_);
+            level_at_ = now;
+        } else if (now - level_at_ > kLevelKeep) {
+            std::fill(level_last_, level_last_ + kLevelLeds, uint8_t(0));
+        }
+        for (int i = 0; i < kLevelLeds; i++) s.leds[size_t(LedLevel + i)] = level_last_[i];
         // the digits: LED 23 - k (left) and 31 - k (right) are segments a..g, 16 and 24 the points
         s.digits.assign(kDigits, 0);
         for (int d = 0; d < kDigits; d++) {
@@ -701,6 +710,10 @@ private:
     int outs_ = int(dp4::Outs::Mix);          // which outputs the host hears
     dp4::Edits edits_;
     std::vector<float> host_seen_;   // the host's values at its last set_params
+    // the Signal/Peak LEDs' last reading with samples in it, and when (panel(): the host's worker only)
+    static constexpr std::chrono::milliseconds kLevelKeep{250};
+    mutable uint8_t level_last_[kLevelLeds] = {};
+    mutable std::chrono::steady_clock::time_point level_at_{};
     mutable std::unique_ptr<dp4::PageReader> reader_;
     mutable std::unique_ptr<dp4::PageReader> side_;   // the catalog's and the predictions' drawings
     std::unique_ptr<dp4::Catalog> catalog_;
