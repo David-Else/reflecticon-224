@@ -19,6 +19,7 @@
 //   digits   0-23 the eight 3-digit displays in Param order, 24 FILE, 25 LOC
 //   input    1 the central knob (0..1; its movement steps the assigned parameter)
 #pragma once
+#include <cstdio>
 #include "../../shared/core/panel.hpp"
 
 namespace qrsplug {
@@ -181,9 +182,36 @@ inline kit::PanelLayout qrs_layout() {
             key(c == 0 ? 373.4f : 389.1f, row[r], KeyMem1 + n - 1, lg[n], hk[n]);
         }
 
-    // power (drawn only)
-    key(428.2f, 52.6f, KeyPower, "O", "", E::DarkSquare, 15.0f, 19.0f);
-    L.elements.back().colour = 0xffffd0d0;
+    // power (drawn only): the red lit rocker in its white bezel, with the white "o" low on its face
+    // (qrs_front_straight_retrogear-437 and the soundgas photos; a black variant exists). Artwork under a
+    // Printed key, since a coloured key cap draws its legend dark
+    {
+        const float cx = 428.2f, cy = 52.6f, w = 15.0f, h = 19.0f, x0 = cx - w / 2, y0 = cy - h / 2;
+        auto plate = [&](float x, float y, float pw, float ph, uint32_t col, float corner) {
+            E e;
+            e.kind = E::Frame;
+            e.style = 1;
+            e.x = x, e.y = y, e.w = pw, e.h = ph, e.colour = col, e.size = corner;
+            add(e);
+        };
+        plate(x0 - 1.4f, y0 - 1.4f, w + 2.8f, h + 2.8f, 0xffe4e4e0, 0.3f);    // the bezel
+        plate(x0 - 0.35f, y0 - 0.35f, w + 0.7f, h + 0.7f, 0xff3a0c0c, 0.4f);  // its inner edge
+        plate(x0, y0, w, h, 0xffd02a26, 0.4f);                                // the face, lit
+        plate(x0 + 0.8f, y0 + 0.8f, w - 1.6f, h * 0.45f, 0xffd6332d, 0.3f);   // its upper half catches the light
+        plate(x0, y0 + h * 0.84f, w, h * 0.16f, 0xff98201c, 0.4f);            // the rocker's lower step
+        const float ry = y0 + h * 0.68f, ro = 1.3f, ri = 0.95f;               // the "o" ring
+        char d[256];
+        std::snprintf(d, sizeof d, "M%.2f %.2f A%.2f %.2f 0 1 0 %.2f %.2f A%.2f %.2f 0 1 0 %.2f %.2f Z "
+                                   "M%.2f %.2f A%.2f %.2f 0 1 1 %.2f %.2f A%.2f %.2f 0 1 1 %.2f %.2f Z",
+                      cx - ro, ry, ro, ro, cx + ro, ry, ro, ro, cx - ro, ry,
+                      cx - ri, ry, ri, ri, cx + ri, ry, ri, ri, cx - ri, ry);
+        E ring;
+        ring.kind = E::Path;
+        ring.text = d;
+        ring.x = cx - ro, ring.y = ry - ro, ring.w = ring.h = 2 * ro, ring.colour = 0xfff6dcd8;
+        add(ring);
+        key(cx, cy, KeyPower, "", "", E::Printed, w, h);
+    }
 
     L.notes = "Each parameter's - and + step it and assign the central knob to it. ENT opens the input while held "
               "in FREEZE; MUTE clears the reverb memory. MEMORY: * toggles File mode, where a digit picks the file; "

@@ -183,7 +183,8 @@ inline kit::PanelLayout rmx16_layout() {
     {
         E s;
         s.kind = E::Switch;
-        s.x = 436.0f, s.y = 16.0f, s.w = 12.0f, s.h = 12.0f, s.id = InPower, s.style = 1;
+        // the same bat toggle as the DMX 15-80's (both units' photos), at the DMX panel's 6 x 11 mm
+        s.x = 439.0f, s.y = 16.5f, s.w = 6.0f, s.h = 11.0f, s.id = InPower, s.style = 1;
         add(s);
     }
     text(442.0f, 31.2f, "off", 3.25f);
