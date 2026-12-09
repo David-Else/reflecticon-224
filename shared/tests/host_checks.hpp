@@ -42,14 +42,44 @@ inline thread_local bool counting = false;   // per thread: the host's worker ma
 inline std::atomic<long> allocations{0};
 }  // namespace kit_test
 
-#ifdef KIT_COUNT_ALLOCATIONS
+// ThreadSanitizer's runtime on Linux is linked in statically and defines every form of new and delete
+// itself, so ours would be second definitions. There the hook is left out and the allocation checks count
+// nothing; the plain and AddressSanitizer builds keep them (TSan is there for the races).
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define KIT_TSAN_BUILD 1
+#endif
+#endif
+#if defined(__SANITIZE_THREAD__)
+#define KIT_TSAN_BUILD 1
+#endif
+
+#if defined(KIT_COUNT_ALLOCATIONS) && !(defined(KIT_TSAN_BUILD) && defined(__linux__))
+// Every form of new and delete but the over-aligned ones, so each allocation is counted and each new meets
+// its own delete. A sanitizer's runtime has its own of every form, and one of its news freed by one of our
+// deletes is reported as a mismatch (libstdc++'s stable_sort takes its buffer from new(nothrow)).
+namespace kit_test {
+inline void* counted_malloc(size_t n) noexcept {
+    if (counting) allocations++;
+    return std::malloc(n ? n : 1);
+}
+}  // namespace kit_test
 void* operator new(size_t n) {
-    if (kit_test::counting) kit_test::allocations++;
-    if (void* p = std::malloc(n ? n : 1)) return p;
+    if (void* p = kit_test::counted_malloc(n)) return p;
     throw std::bad_alloc();
 }
+void* operator new[](size_t n) {
+    if (void* p = kit_test::counted_malloc(n)) return p;
+    throw std::bad_alloc();
+}
+void* operator new(size_t n, const std::nothrow_t&) noexcept { return kit_test::counted_malloc(n); }
+void* operator new[](size_t n, const std::nothrow_t&) noexcept { return kit_test::counted_malloc(n); }
 void operator delete(void* p) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
+void operator delete[](void* p, size_t) noexcept { std::free(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
+void operator delete[](void* p, const std::nothrow_t&) noexcept { std::free(p); }
 #endif
 
 namespace kit_test {

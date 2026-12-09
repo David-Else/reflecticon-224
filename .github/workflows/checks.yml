@@ -3,6 +3,9 @@
 #   - every machine's JUCE-free code and check tool compile (clang, as the Linux plugin build uses);
 #   - the kit's own check on its test machine (shared/tests/check_kit.cpp): ROM recognition, block
 #     sizes, no allocation in process(), parameters and panel keys reaching the machine, latency;
+#   - the same check built with the sanitizers (KIT_SANITIZE): address and undefined-behaviour, and
+#     thread (data races between the audio thread and the Host's worker); every machine's check tool
+#     under them needs its ROMs, so that runs locally (shared/tests/sanitize.sh);
 #   - every machine's web module builds, and the test machine runs in Node set up as the page's
 #     AudioWorklet is (web/tests/node_check.mjs);
 #   - no ROM or firmware bytes in any machine's folder, shared/ or web/ (shared/tests/no_rom_bytes.py).
@@ -38,6 +41,36 @@ jobs:
           cmake --build build-checks --parallel "$(nproc)"
       - name: The kit's check
         run: ctest --test-dir build-checks --output-on-failure
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ["address,undefined", "thread"]
+    env:
+      # every report fails the run: ASan stops at its first, UBSan is told to, TSan exits 66 after any
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1:suppressions=${{ github.workspace }}/shared/tests/ubsan.supp
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build clang
+      # TSan's shadow memory does not fit the runner kernel's 32-bit mmap randomisation
+      # ("FATAL: ThreadSanitizer: unexpected memory mapping")
+      - name: Narrow the address randomisation for TSan
+        if: matrix.sanitize == 'thread'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      # the targets ctest runs (a test added without its target here shows as "Not Run" and fails)
+      - name: Build the ROM-free tests with -fsanitize=${{ matrix.sanitize }}
+        run: |
+          cmake -S . -B build-sanitize -G Ninja -DKIT_CHECKS_ONLY=ON -DKIT_SANITIZE=${{ matrix.sanitize }} \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-sanitize --target check_kit vverb_float_check
+      - name: The ROM-free tests under the sanitizers
+        run: ctest --test-dir build-sanitize --output-on-failure
 
   roms:
     runs-on: ubuntu-latest

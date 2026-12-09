@@ -12,6 +12,10 @@
 #
 #   cmake -S . -B build-checks -DKIT_CHECKS_ONLY=ON && cmake --build build-checks
 #   ctest --test-dir build-checks --output-on-failure     # the kit's check: needs no ROMs
+#
+# Every check tool under the sanitizers (KIT_SANITIZE below), each machine's with its ROMs:
+#
+#   sh shared/tests/sanitize.sh
 # Bring your own ROMs: nothing here or in the binaries holds ROM bytes.
 cmake_minimum_required(VERSION 3.22)
 project(Reflecticon VERSION 0.2.0 LANGUAGES C CXX)
@@ -43,6 +47,19 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 else()
     add_compile_options(-ffp-contract=off)
+endif()
+
+# KIT_SANITIZE: every target built with clang's (or gcc's) sanitizers, for the check tools: "address,undefined"
+# (out-of-bounds and use-after-free, and undefined behaviour such as signed overflow and bad shifts) or "thread"
+# (data races between the audio thread, the Host's worker and the message thread); the two cannot share a build.
+# shared/tests/sanitize.sh builds both and runs every machine's check tool under them.
+set(KIT_SANITIZE "" CACHE STRING "Sanitizers for every target (-fsanitize=...): address,undefined or thread")
+if(KIT_SANITIZE)
+    if(MSVC)
+        message(FATAL_ERROR "KIT_SANITIZE: clang or gcc only")
+    endif()
+    add_compile_options(-fsanitize=${KIT_SANITIZE} -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=${KIT_SANITIZE})
 endif()
 
 option(KIT_CHECKS_ONLY "Build only the JUCE-free check tools, not the plugins" OFF)

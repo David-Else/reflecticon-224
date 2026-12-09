@@ -1,0 +1,15 @@
+# UBSan reports not to count (UBSAN_OPTIONS=suppressions=<this file>; shared/tests/sanitize.sh and
+# .github/workflows/checks.yml pass it). Only vendored code that stays as published, each entry with why.
+#
+# SkyEmu's ARM7 core (vverb/core/arm7/vendor/skyemu/arm7.h, kept unchanged: vverb/core/SOURCE.md) builds
+# instruction words and flags with shifts into a signed int ((0xE<<28), (N?1:0)<<31, C<<31, (v<<2) of a
+# negative offset) and multiplies UMULL's zero-extended operands as int64_t. Undefined in C; every compiler
+# we build with gives the two's-complement bits it means, and check_machine's interpreter-vs-translator and
+# skip-vs-step comparisons pass under -fsanitize=undefined.
+shift-base:/vendor/skyemu/
+signed-integer-overflow:/vendor/skyemu/
+#
+# Musashi (dppro/core/musashi, kept as published but for its CPU state per thread: dppro/core/SOURCE.md)
+# builds the mask of BCHG, BSET and BTST on bit 31 of a register as 1 << 31 in an int, in the opcode table
+# m68kmake writes (m68kops.c). Undefined in C; every compiler we build with gives 0x80000000.
+shift-base:/musashi/
