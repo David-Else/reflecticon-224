@@ -170,8 +170,8 @@ export class Panel {
           t.textContent = e.text;
           break;
         }
-        case 'led':
-          if (!ledInKey.has(e)) this.leds.push({ e: this.led(s, e), id: e.id });
+        case 'led':   // a two-colour LED (colour2) is lit in its second colour by leds[id + 1]
+          if (!ledInKey.has(e)) this.leds.push({ e: this.led(s, e), id: e.id, c2: e.colour2 ? [hex(e.colour, 0xff2a1a), hex(e.colour2, 0x3fbf4a)] : null });
           break;
         case 'digit': this.digit(s, e); break;
         case 'alpha': this.alpha(s, e); break;
@@ -194,7 +194,7 @@ export class Panel {
     }
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2, r = e.w / 2;
     el('circle', { cx, cy, r: r + 0.35, fill: '#080808' }, parent);
-    const g = el('g', { class: 'led', style: `--c:${hex(e.colour, 0xff2a1a)}` }, parent);
+    const g = el('g', { class: e.style === 2 ? 'led clear' : 'led', style: `--c:${hex(e.colour, 0xff2a1a)}` }, parent);
     el('circle', { cx, cy, r: r * 1.9, class: 'glow' }, g);
     el('circle', { cx, cy, r, class: 'lens' }, g);
     el('circle', { cx: cx - r * 0.25, cy: cy - r * 0.25, r: r * 0.35, class: 'hi' }, g);
@@ -251,7 +251,7 @@ export class Panel {
       if (printed) t.style.fill = hex(e.colour, 0x1a1a1a);
       t.textContent = e.text;
     }
-    for (const l of leds) this.leds.push({ e: this.led(body, l), id: l.id });
+    for (const l of leds) this.leds.push({ e: this.led(body, l), id: l.id, c2: l.colour2 ? [hex(l.colour, 0xff2a1a), hex(l.colour2, 0x3fbf4a)] : null });
     if (e.hotkey) el('title', {}, g).textContent = 'key: ' + e.hotkey.replace('\r', 'Return');
     g.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
@@ -514,8 +514,14 @@ export class Panel {
 
   update(st) {
     const valid = !!st.valid;
-    for (const { e, id } of this.leds) {
-      const lv = valid && id >= 0 && st.leds && id < st.leds.length ? st.leds[id] / 255 : 0;
+    const level = (id) => (valid && id >= 0 && st.leds && id < st.leds.length ? st.leds[id] / 255 : 0);
+    for (const { e, id, c2 } of this.leds) {
+      let lv = level(id);
+      if (c2 && id >= 0) {   // the brighter of its two colours shows
+        const lv2 = level(id + 1);
+        e.style.setProperty('--c', lv2 > lv ? c2[1] : c2[0]);
+        lv = Math.max(lv, lv2);
+      }
       e.style.setProperty('--lv', lv);
       e.classList.toggle('on', lv > 0);
     }
@@ -538,6 +544,8 @@ export class Panel {
     }
     const held = new Set(st.held || []);
     for (const [id, g] of this.keys) g.classList.toggle('driver', held.has(id));
+    const locked = new Set(st.locked || []);
+    for (const [id, g] of this.keys) g.classList.toggle('locked', locked.has(id));
   }
 }
 

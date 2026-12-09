@@ -172,7 +172,7 @@ public:
     void unlatch() { latched_ = mouse_ = false; }
     void paint(juce::Graphics& g) override {
         const float s = v_.pxPerMm();
-        const bool down = v_.holds(e_.id), driver = v_.driverHolds(e_.id);
+        const bool down = v_.holds(e_.id) || v_.lockedIn(e_.id), driver = v_.driverHolds(e_.id);
         const bool printed = e_.style == E::Printed;   // a flat membrane key over the layout's artwork
         auto r = getLocalBounds().toFloat().reduced(printed ? 0.0f : 0.25f * s);
         if ((down || driver) && !printed) r = r.translated(0.0f, 0.35f * s);
@@ -247,8 +247,12 @@ private:
             }
             return;
         }
-        const float lv = v_.ledLevel(led.id) / 255.0f;
-        const auto col = argb(led.colour, 0xffff2a1a);
+        uint8_t level = v_.ledLevel(led.id);
+        auto col = argb(led.colour, 0xffff2a1a);
+        if (led.colour2 != 0 && led.id >= 0) {   // a two-colour LED: the brighter of its two shows
+            if (const uint8_t l2 = v_.ledLevel(led.id + 1); l2 > level) col = argb(led.colour2, 0xff3fbf4a), level = l2;
+        }
+        const float lv = level / 255.0f;
         g.setColour(juce::Colour(0xff1a0000));
         g.fillEllipse(lr.expanded(0.25f * s));
         g.setColour(col.withMultipliedBrightness(0.18f + 0.82f * lv).withMultipliedSaturation(0.6f + 0.4f * lv));
@@ -679,6 +683,10 @@ void PanelView::releaseAll() {
 
 bool PanelView::holds(int keyId) const { return std::find(down_.begin(), down_.end(), keyId) != down_.end(); }
 
+bool PanelView::lockedIn(int keyId) const {
+    return std::find(state_.locked.begin(), state_.locked.end(), keyId) != state_.locked.end();
+}
+
 bool PanelView::driverHolds(int keyId) const {
     return std::find(state_.held.begin(), state_.held.end(), keyId) != state_.held.end();
 }
@@ -691,7 +699,7 @@ uint8_t PanelView::ledLevel(int ledId) const {
 void PanelView::refresh() {
     PanelState s = proc_.host().panel();
     const bool same = s.valid == state_.valid && s.digits == state_.digits && s.leds == state_.leds && s.alpha == state_.alpha &&
-                      s.held == state_.held && s.pixels == state_.pixels;
+                      s.held == state_.held && s.locked == state_.locked && s.pixels == state_.pixels;
     state_ = std::move(s);
     if (!same) repaint();
 }
@@ -884,7 +892,10 @@ void PanelView::paintPixels(juce::Graphics& g, const E& e) {
 void PanelView::paintLed(juce::Graphics& g, const E& e, uint8_t level) {
     const float s = pxPerMm();
     auto r = mm(e.x, e.y, e.w, e.h);
-    const auto col = argb(e.colour, 0xffff2a1a);
+    auto col = argb(e.colour, 0xffff2a1a);
+    if (e.colour2 != 0 && e.id >= 0) {   // a two-colour LED: the brighter of its two shows
+        if (const uint8_t l2 = ledLevel(e.id + 1); l2 > level) col = argb(e.colour2, 0xff3fbf4a), level = l2;
+    }
     const float lv = level / 255.0f;
     if (e.style == E::LedBar) {   // a bar: its lens fills the rectangle
         const float c = 0.25f * s;
@@ -902,8 +913,15 @@ void PanelView::paintLed(juce::Graphics& g, const E& e, uint8_t level) {
     }
     g.setColour(juce::Colour(0xff080808));
     g.fillEllipse(r.expanded(0.35f * s));
-    // unlit: the coloured lens, dim; lit: bright, with a glow and a highlight
-    g.setColour(col.withMultipliedBrightness(0.32f + 0.68f * lv).withMultipliedSaturation(0.6f + 0.4f * lv));
+    // unlit: the coloured lens, dim (a clear lens: grey); lit: bright, with a glow and a highlight
+    if (e.style == E::LedClear) {
+        const auto grey = juce::Colour(0xff7c7c78);
+        juce::ColourGradient lg(grey.interpolatedWith(col, lv).brighter(0.25f), r.getX(), r.getY(), grey.interpolatedWith(col, lv).darker(0.35f),
+                                r.getRight(), r.getBottom(), false);
+        g.setGradientFill(lg);
+    } else {
+        g.setColour(col.withMultipliedBrightness(0.32f + 0.68f * lv).withMultipliedSaturation(0.6f + 0.4f * lv));
+    }
     g.fillEllipse(r);
     if (lv > 0) {
         g.setColour(col.withAlpha(0.3f * lv));

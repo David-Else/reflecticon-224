@@ -60,6 +60,7 @@ footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 32px; }
 .hwpanel { display: block; width: 100%; height: auto; border-radius: 6px; box-shadow: 0 2px 14px rgba(0,0,0,0.6);
   touch-action: none; user-select: none; -webkit-user-select: none; }
 .hwpanel .led .lens { fill: color-mix(in srgb, var(--c) calc(30% + var(--lv, 0) * 70%), #120806); }   /* unlit: the coloured lens, dim */
+.hwpanel .led.clear .lens { fill: color-mix(in srgb, var(--c) calc(var(--lv, 0) * 100%), #7c7c78); }   /* a clear lens: grey when unlit */
 .hwpanel .led .glow { fill: var(--c); opacity: 0; }
 .hwpanel .led.on .glow { opacity: calc(var(--lv) * 0.35); filter: blur(0.6px); }
 .hwpanel .led .hi { fill: #fff; opacity: 0.18; }
@@ -70,7 +71,7 @@ footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 32px; }
 .hwpanel .key { cursor: pointer; }
 .hwpanel .key .shadow { fill: #000; opacity: 0.6; }
 .hwpanel .key .body { transition: transform 40ms; }
-.hwpanel .key.down .body, .hwpanel .key.latched .body, .hwpanel .key.driver .body { transform: translateY(0.35px); }
+.hwpanel .key.down .body, .hwpanel .key.latched .body, .hwpanel .key.locked .body, .hwpanel .key.driver .body { transform: translateY(0.35px); }
 .hwpanel .key.k0 .cap { fill: #2b2c2e; stroke: #050505; stroke-width: 0.25; }
 .hwpanel .key.k0 .slope { fill: #3a3b3d; }
 .hwpanel .key.k1 .cap { fill: #e9e1c8; stroke: #8f8a78; stroke-width: 0.2; }
@@ -78,7 +79,7 @@ footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 32px; }
 .hwpanel .key.k2 .cap { fill: #d4d4cf; stroke: #6d6d68; stroke-width: 0.2; }
 .hwpanel .key.k2 .legend { fill: #1a1a1a; }
 .hwpanel .key.k0 .legend { fill: #d6d6cf; }
-.hwpanel .key.down .cap, .hwpanel .key.latched .cap { filter: brightness(0.82); }
+.hwpanel .key.down .cap, .hwpanel .key.latched .cap, .hwpanel .key.locked .cap { filter: brightness(0.82); }
 .hwpanel .key.driver .cap { stroke: var(--accent); stroke-width: 0.45; }
 .hwpanel .knob, .hwpanel .encoder, .hwpanel .switch.live { cursor: ns-resize; }
 .hwpanel .switch.live { cursor: pointer; }

@@ -42,7 +42,9 @@ struct PanelElement {
                   // face, and the key draws only its press (and its legend, if `text`, in `colour`)
         Led,      // an indicator: `id` = index into PanelState::leds, `colour` = its lit colour.
                   // An LED the emulation does not drive has id -1 and is drawn dark.
-                  // `style` = LedStyle: round, or a bar filling w x h
+                  // `style` = LedStyle: round, or a bar filling w x h, or round in a clear lens.
+                  // `colour2` non-zero: a two-colour LED, lit in `colour2` by leds[id + 1] (the
+                  // brighter of the two shows)
         Digit,    // a 7-segment digit: `id` = index into PanelState::digits, `style` = DigitStyle,
                   // `size` = segment width in units of a 12 x 18 cell (0 = 1.55)
         Alpha,    // alphanumeric characters: `id` = first index into PanelState::alpha, `count` chars.
@@ -74,7 +76,7 @@ struct PanelElement {
                         EncoderDimple = 2,   // a smooth dome with a finger dimple, no pointer (the DP Pro's Value knob)
                         EncoderSpun = 4,     // a spun-aluminium cap on a dark knurled skirt, no pointer (the DP/4's Data Entry)
                         EncoderFlat = 8 };   // a smooth flat cap (`colour`) on a ribbed skirt, no pointer (the DP/2's data entry)
-    enum LedStyle { LedRound = 0, LedBar = 1 };
+    enum LedStyle { LedRound = 0, LedBar = 1, LedClear = 2 };   // LedClear: round, its lens clear (grey when unlit)
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
     enum DialStyle { DialTop = 0, Dial300 = 1,     // DialTop: 0 near 12 o'clock over 288 degrees (the AMS
                      DialMask = 3 };               // knobs); Dial300: the usual pot, 7 to 5 o'clock
@@ -87,6 +89,7 @@ struct PanelElement {
     std::string param;
     std::string text;
     uint32_t colour = 0;   // ARGB; 0 = the renderer's default for the kind
+    uint32_t colour2 = 0;  // Led: a two-colour LED's second colour (lit by leds[id + 1]); 0 = one colour
     float size = 0;
     int style = 0;
     int count = 1;
@@ -122,6 +125,8 @@ struct PanelState {
     std::string alpha;                // alphanumeric display text
     std::vector<uint8_t> pixels;      // a Pixels display, row by row from the top-left: 0 clear, 1 dark
     std::vector<int> held;            // keys the machine's own driver (easy mode) is holding now
+    std::vector<int> locked;          // keys drawn locked in: a push-on / push-off button that is on, or the
+                                      // pressed one of an interlocked row (the machine knows which)
     // Settings the panel has put the machine in, as plain values for the first adopt.size()
     // parameters (NaN = leave that one); the host adopts them when adopt_serial changes.
     std::vector<float> adopt;

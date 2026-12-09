@@ -35,6 +35,7 @@ public:
     // ---- for the child controls ----
     void press(int keyId, bool down);
     bool driverHolds(int keyId) const;
+    bool lockedIn(int keyId) const;   // PanelState::locked: drawn pressed in
     bool holds(int keyId) const;
     uint8_t ledLevel(int ledId) const;
     Processor& processor() { return proc_; }
