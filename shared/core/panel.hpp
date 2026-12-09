@@ -63,11 +63,14 @@ struct PanelElement {
                   // pixel_h dots over x/y/w/h: `colour` = a dark dot, `style` = the backlit glass's colour
                   // (ARGB as a number; 0 = a green backlight)
         Encoder,  // an endless knob in detents: one detent counter-clockwise is a press of key `id`, one
-                  // clockwise a press of `id` + 1 (Machine::panel_key); `style` 1 = it can be pushed, and
-                  // pushing it is key `id` + 2. `colour` = a coloured cap (0 = black), `text` = its legend
+                  // clockwise a press of `id` + 1 (Machine::panel_key); `style` EncoderPush = it can be pushed, and
+                  // pushing it is key `id` + 2 (EncoderStyle bits). `colour` = a coloured cap (0 = black), `text` = its legend
     };
     enum Justify { Centre = 0, Left = 1, Right = 2 };
-    enum KeyStyle { DarkSquare = 0, KeypadCream = 1, LightSquare = 2, ColourSquare = 3, Printed = 4 };
+    enum KeyStyle { DarkSquare = 0, KeypadCream = 1, LightSquare = 2, ColourSquare = 3, Printed = 4,
+                    DarkRound = 5 };   // DarkRound: a glossy dark cap with round ends (the DP Pro)
+    enum EncoderStyle { EncoderPush = 1,     // it can be pushed
+                        EncoderDimple = 2 };  // a smooth dome with a finger dimple, no pointer (the DP Pro's Value knob)
     enum LedStyle { LedRound = 0, LedBar = 1 };
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
     enum DialStyle { DialTop = 0, Dial300 = 1 };   // DialTop: 0 near 12 o'clock over 288 degrees (the AMS

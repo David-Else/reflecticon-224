@@ -115,7 +115,7 @@ public:
         const bool printed = e_.style == E::Printed;   // a flat membrane key over the layout's artwork
         auto r = getLocalBounds().toFloat().reduced(printed ? 0.0f : 0.25f * s);
         if ((down || driver) && !printed) r = r.translated(0.0f, 0.35f * s);
-        const float corner = 0.5f * s;
+        const float corner = e_.style == E::DarkRound ? r.getHeight() * 0.45f : 0.5f * s;
         juce::Colour body, edge = juce::Colour(0xff050505);
         if (printed) {
             if (down) {
@@ -124,6 +124,7 @@ public:
             }
         } else {
             switch (e_.style) {
+            case E::DarkRound: body = juce::Colour(down ? 0xff0c0b0b : 0xff1e1c1c); break;
             case E::KeypadCream: body = juce::Colour(down ? 0xffc9c2a2 : 0xffe9e2c3); edge = juce::Colour(0xff8f8a70); break;
             case E::LightSquare: body = juce::Colour(down ? 0xffb8b8b4 : 0xffdcdcd8); edge = juce::Colour(0xff8a8a86); break;
             case E::ColourSquare: body = argb(e_.colour, 0xffdcdcd8).darker(down ? 0.15f : 0.0f); edge = body.darker(0.45f); break;
@@ -137,6 +138,11 @@ public:
             if (e_.style == E::DarkSquare) {   // the sloped upper face of the AMS function keys
                 g.setColour(juce::Colours::white.withAlpha(0.05f));
                 g.fillRoundedRectangle(r.withHeight(r.getHeight() * 0.42f), corner);
+            }
+            if (e_.style == E::DarkRound) {   // the glossy cap's upper edge catches the light (the DP Pro photos)
+                const auto hl = r.reduced(r.getHeight() * 0.3f, r.getHeight() * 0.1f).withHeight(r.getHeight() * 0.2f);
+                g.setColour(juce::Colours::white.withAlpha(down ? 0.05f : 0.12f));
+                g.fillRoundedRectangle(hl, hl.getHeight() / 2);
             }
             g.setColour(edge);
             g.drawRoundedRectangle(r, corner, std::max(0.8f, 0.15f * s));
@@ -355,7 +361,7 @@ class EncoderKnob : public juce::Component, public juce::SettableTooltipClient {
 public:
     EncoderKnob(PanelView& v, const E& e) : v_(v), e_(e) {
         setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
-        setTooltip(juce::String::fromUTF8(e.text.c_str()) + (e.style == 1 ? ": drag or scroll to turn, click to push" : ": drag or scroll to turn"));
+        setTooltip(juce::String::fromUTF8(e.text.c_str()) + ((e.style & E::EncoderPush) ? ": drag or scroll to turn, click to push" : ": drag or scroll to turn"));
     }
     void mouseDown(const juce::MouseEvent&) override {
         v_.grabKeyboardFocus();
@@ -371,7 +377,7 @@ public:
         turn(n);
     }
     void mouseUp(const juce::MouseEvent& ev) override {
-        if (!turned_ && e_.style == 1 && ev.getDistanceFromDragStart() < 4) {
+        if (!turned_ && (e_.style & E::EncoderPush) && ev.getDistanceFromDragStart() < 4) {
             v_.press(e_.id + 2, true);
             v_.press(e_.id + 2, false);
         }
@@ -395,12 +401,32 @@ public:
         r = r.withSizeKeepingCentre(d, d);
         const auto c = r.getCentre();
         const auto col = argb(e_.colour, 0xff1c1c1c);
+        const float ang = float(pos_) * juce::MathConstants<float>::twoPi / 24.0f;   // drawn with 24 detents a turn
+        if (e_.style & E::EncoderDimple) {   // a smooth dome, its finger dimple going round as it turns
+            g.setColour(juce::Colours::black.withAlpha(0.5f));
+            g.fillEllipse(r.translated(0.0f, d * 0.03f));
+            juce::ColourGradient rim(col.brighter(0.7f), r.getX(), r.getY(), col.darker(0.6f), r.getRight(), r.getBottom(), false);
+            g.setGradientFill(rim);
+            g.fillEllipse(r);
+            const auto top = r.reduced(d * 0.045f);
+            juce::ColourGradient dome(col.brighter(0.15f), c.x, top.getY(), col.darker(0.45f), c.x, top.getBottom(), false);
+            g.setGradientFill(dome);
+            g.fillEllipse(top);
+            const float a = ang - juce::MathConstants<float>::pi * 0.58f;   // at rest left of centre, a little low
+            const juce::Point<float> dc(c.x + std::sin(a) * d * 0.21f, c.y - std::cos(a) * d * 0.21f);
+            const auto dim = juce::Rectangle<float>(d * 0.38f, d * 0.38f).withCentre(dc);
+            juce::ColourGradient dg(col.darker(0.8f), dc.x, dim.getY(), col.brighter(0.4f), dc.x, dim.getBottom(), false);   // concave
+            g.setGradientFill(dg);
+            g.fillEllipse(dim);
+            g.setColour(juce::Colours::white.withAlpha(0.07f));
+            g.drawEllipse(dim, std::max(0.6f, d * 0.008f));
+            return;
+        }
         g.setColour(juce::Colours::black.withAlpha(0.45f));
         g.fillEllipse(r.translated(0.0f, d * 0.05f));
         juce::ColourGradient body(col.brighter(0.25f), c.x, r.getY(), col.darker(0.5f), c.x, r.getBottom(), false);
         g.setGradientFill(body);
         g.fillEllipse(r);
-        const float ang = float(pos_) * juce::MathConstants<float>::twoPi / 24.0f;   // drawn with 24 detents a turn
         g.setColour(juce::Colours::black.withAlpha(0.35f));
         for (int i = 0; i < 36; i++) {
             const float a = float(i) * juce::MathConstants<float>::twoPi / 36.0f + ang;

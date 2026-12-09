@@ -589,7 +589,7 @@ inline int run_panel_layout_checks(const kit::MachineType& t, const kit::RomSet&
     for (auto& e : L.elements) {
         if (e.kind == kit::PanelElement::Key) keys.push_back(e.id);
         if (e.kind == kit::PanelElement::Encoder)
-            for (int k = 0; k < (e.style == 1 ? 3 : 2); k++) keys.push_back(e.id + k);
+            for (int k = 0; k < ((e.style & kit::PanelElement::EncoderPush) ? 3 : 2); k++) keys.push_back(e.id + k);
         if (e.kind == kit::PanelElement::Led && e.id >= L.leds) in_range = false;
         if (e.kind == kit::PanelElement::Digit && (e.id < 0 || e.id >= L.digits)) in_range = false;
         if ((e.kind == kit::PanelElement::Pot || e.kind == kit::PanelElement::Switch || e.kind == kit::PanelElement::Fader) &&
