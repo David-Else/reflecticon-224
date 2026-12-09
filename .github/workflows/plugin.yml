@@ -87,6 +87,7 @@ jobs:
           name="Reflecticon224-$version-macOS"
           built=224/juce-plugin/build/Reflecticon224_artefacts/Release
           mkdir -p "package/$name"
+          shared/package_licences.sh "package/$name" 224
           ditto "$built/AU/Reflecticon224.component" "package/$name/Reflecticon224.component"
           ditto "$built/VST3/Reflecticon224.vst3" "package/$name/Reflecticon224.vst3"
           ditto "$built/Standalone/Reflecticon224.app" "package/$name/Reflecticon224.app"
@@ -97,6 +98,7 @@ jobs:
             name="$product-$version-macOS"
             built="build-machines/$id/${id}_artefacts/Release"
             mkdir -p "package/$name"
+            shared/package_licences.sh "package/$name" "$id"
             ditto "$built/AU/$product.component" "package/$name/$product.component"
             ditto "$built/VST3/$product.vst3" "package/$name/$product.vst3"
             ditto "$built/Standalone/$product.app" "package/$name/$product.app"
@@ -108,6 +110,7 @@ jobs:
           # Every machine in one archive, by format: copy each folder's contents to where that format goes.
           all="Reflecticon-All-$version-macOS"
           mkdir -p "package/$all/AU" "package/$all/VST3" "package/$all/Standalone"
+          shared/package_licences.sh "package/$all" 224 $(for m in $MACHINES; do printf '%s ' "${m%%:*}"; done)   # every machine's notices
           for d in package/Reflecticon*-"$version"-macOS; do
             [ -d "$d" ] && [ "$d" != "package/$all" ] || continue
             for b in "$d"/*.component; do ditto "$b" "package/$all/AU/$(basename "$b")"; done
@@ -194,6 +197,7 @@ jobs:
           name="Reflecticon224-$version-Windows-x64"
           built=224/juce-plugin/build/Reflecticon224_artefacts/Release
           mkdir -p "package/$name"
+          shared/package_licences.sh "package/$name" 224
           cp -R "$built/VST3/Reflecticon224.vst3" "package/$name/"
           cp "$built/Standalone/Reflecticon224.exe" "package/$name/"
           (cd package && 7z a -tzip -mx=9 "$name.zip" "$name" > /dev/null && sha256sum "$name.zip" > "$name.zip.sha256")
@@ -202,6 +206,7 @@ jobs:
             name="$product-$version-Windows-x64"
             built="build-machines/$id/${id}_artefacts/Release"
             mkdir -p "package/$name"
+            shared/package_licences.sh "package/$name" "$id"
             cp -R "$built/VST3/$product.vst3" "package/$name/"
             cp "$built/Standalone/$product.exe" "package/$name/"
             (cd package && 7z a -tzip -mx=9 "$name.zip" "$name" > /dev/null && sha256sum "$name.zip" > "$name.zip.sha256")
@@ -209,6 +214,7 @@ jobs:
           # Every machine in one archive, by format.
           all="Reflecticon-All-$version-Windows-x64"
           mkdir -p "package/$all/VST3" "package/$all/Standalone"
+          shared/package_licences.sh "package/$all" 224 $(for m in $MACHINES; do printf '%s ' "${m%%:*}"; done)   # every machine's notices
           for d in package/Reflecticon*-"$version"-Windows-x64; do
             [ -d "$d" ] && [ "$d" != "package/$all" ] || continue
             cp -R "$d"/*.vst3 "package/$all/VST3/"
@@ -330,6 +336,7 @@ jobs:
           name="Reflecticon224-$version-Linux-x86_64"
           built=224/juce-plugin/build/Reflecticon224_artefacts/Release
           mkdir -p "package/$name"
+          shared/package_licences.sh "package/$name" 224
           cp -R "$built/VST3/Reflecticon224.vst3" "package/$name/"
           cp "$built/Standalone/Reflecticon224" "package/$name/"
           (cd package && tar czf "$name.tar.gz" "$name" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
@@ -338,6 +345,7 @@ jobs:
             name="$product-$version-Linux-x86_64"
             built="build-machines/$id/${id}_artefacts/Release"
             mkdir -p "package/$name"
+            shared/package_licences.sh "package/$name" "$id"
             cp -R "$built/VST3/$product.vst3" "package/$name/"
             cp "$built/Standalone/$product" "package/$name/"
             (cd package && tar czf "$name.tar.gz" "$name" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
@@ -345,6 +353,7 @@ jobs:
           # Every machine in one archive, by format.
           all="Reflecticon-All-$version-Linux-x86_64"
           mkdir -p "package/$all/VST3" "package/$all/Standalone"
+          shared/package_licences.sh "package/$all" 224 $(for m in $MACHINES; do printf '%s ' "${m%%:*}"; done)   # every machine's notices
           for d in package/Reflecticon*-"$version"-Linux-x86_64; do
             [ -d "$d" ] && [ "$d" != "package/$all" ] || continue
             cp -R "$d"/*.vst3 "package/$all/VST3/"
