@@ -80,7 +80,7 @@ footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 32px; }
 .hwpanel .key.k0 .legend { fill: #d6d6cf; }
 .hwpanel .key.down .cap, .hwpanel .key.latched .cap { filter: brightness(0.82); }
 .hwpanel .key.driver .cap { stroke: var(--accent); stroke-width: 0.45; }
-.hwpanel .knob, .hwpanel .switch.live { cursor: ns-resize; }
+.hwpanel .knob, .hwpanel .encoder, .hwpanel .switch.live { cursor: ns-resize; }
 .hwpanel .switch.live { cursor: pointer; }
 @media (max-width: 540px) {
   .param { grid-template-columns: 1fr 1fr; }
