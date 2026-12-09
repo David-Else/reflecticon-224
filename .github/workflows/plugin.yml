@@ -164,7 +164,7 @@ jobs:
         run: |
           curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_Windows.zip"
           echo "c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab  pluginval.zip" | sha256sum -c
-          unzip -q pluginval.zip -d pluginval
+          7z x -y -opluginval pluginval.zip > /dev/null   # the runner image has no unzip; the package step uses 7z too
           ./pluginval/pluginval.exe --strictness-level 5 --skip-gui-tests --timeout-ms 300000 \
             --validate 224/juce-plugin/build/Reflecticon224_artefacts/Release/VST3/Reflecticon224.vst3
 
