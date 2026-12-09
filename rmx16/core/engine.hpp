@@ -49,6 +49,7 @@
 #include "../../shared/core/mailbox.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
+#include "../../shared/core/seqlock.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -117,13 +118,8 @@ public:
     // The newest copy of the battery RAM (control thread; the copy is made by the machine's thread).
     std::string battery() const {
         std::string out(kBattery, '\0');
-        for (;;) {
-            uint32_t s0 = bseq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(out.data(), bat_, kBattery);
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (bseq_.load(std::memory_order_relaxed) == s0) return out;
-        }
+        bat_.read_bytes(out.data());
+        return out;
     }
 
     // A raw panel key (rmxc_key codes), from one control thread at a time.
@@ -174,14 +170,7 @@ public:
     }
 
     Panel panel() const {
-        Panel p;
-        for (;;) {
-            uint32_t s0 = seq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(&p, &pub_, sizeof p);
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (seq_.load(std::memory_order_relaxed) == s0) return p;
-        }
+        return pub_.read();
     }
 
     // ---- audio thread ----
@@ -302,11 +291,7 @@ private:
         if ((t_ & 32767) == 0) snapshot_battery();
     }
     void snapshot_battery() {
-        uint32_t s = bseq_.load(std::memory_order_relaxed);
-        bseq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(bat_, rmxc_battery(m_), kBattery);
-        bseq_.store(s + 2, std::memory_order_release);
+        bat_.write_bytes(rmxc_battery(m_));
     }
 
     bool idle() const {
@@ -515,11 +500,7 @@ private:
         p.adopt_serial = adopt_serial_;
         p.stopped = stopped_;
         p.valid = true;
-        uint32_t s = seq_.load(std::memory_order_relaxed);
-        seq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(&pub_, &p, sizeof p);
-        seq_.store(s + 2, std::memory_order_release);
+        pub_.write(p);
     }
 
     static constexpr int kMaxKeys = 48;
@@ -552,11 +533,9 @@ private:
     bool reread_ = false, adopt_due_ = false, adopted_ = false;
     Target adopt_;
     uint32_t adopt_serial_ = 0;
-    uint8_t bat_[kBattery] = {};
-    std::atomic<uint32_t> bseq_{0};
+    kit::SeqlockBytes<kBattery> bat_;
     kit::RateBridgeT<32> bridge_;
-    std::atomic<uint32_t> seq_{0};
-    Panel pub_;
+    kit::Seqlock<Panel> pub_;
 };
 
 }  // namespace rmx16

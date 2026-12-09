@@ -36,6 +36,7 @@
 #include "../../shared/core/mailbox.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
+#include "../../shared/core/seqlock.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
@@ -154,7 +155,6 @@ public:
         }
         u_->dsp = true;
         if (!loaded_.empty()) u_->m.w8(kWakeUp, loaded_[kWakeUp - kRamBase]);
-        ram_buf_.assign(size_t(kRam), 0);
         snapshot();
         publish();
         return u_->m.r8(kRamBase) != 0;   // the OS's RAM-valid flag, set once its start-up is done
@@ -174,15 +174,9 @@ public:
     }
     // The latest RAM copy (kRam bytes from $200000). Any thread.
     uint32_t ram(uint8_t* out) const {
-        for (;;) {
-            const uint32_t s0 = rseq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(out, ram_buf_.data(), size_t(kRam));
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (rseq_.load(std::memory_order_relaxed) == s0) return s0 / 2;
-        }
+        return ram_.read_bytes(out);
     }
-    uint32_t ram_serial() const { return rseq_.load(std::memory_order_acquire) / 2; }
+    uint32_t ram_serial() const { return ram_.serial(); }
     // The unit itself, for a SideCpu copy (SideCpu::copy_from): only while nothing runs it (after boot, before
     // audio starts).
     const Unit& unit() const { return *u_; }
@@ -206,14 +200,7 @@ public:
         mailbox_.post(x);
     }
     Shown panel() const {
-        Shown p;
-        for (;;) {
-            const uint32_t s0 = seq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(&p, &pub_, sizeof p);
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (seq_.load(std::memory_order_relaxed) == s0) break;
-        }
+        Shown p = pub_.read();
         if (p.wants_taken != posted_.load(std::memory_order_relaxed)) p.busy = true;
         return p;
     }
@@ -423,11 +410,7 @@ private:
 
     void snapshot() {
         snap_at_ = u_->frames();
-        const uint32_t s = rseq_.load(std::memory_order_relaxed);
-        rseq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(ram_buf_.data(), u_->m.ram.data(), size_t(kRam));
-        rseq_.store(s + 2, std::memory_order_release);
+        ram_.write_bytes(u_->m.ram.data());
     }
 
     void publish() {
@@ -446,11 +429,7 @@ private:
         p.keys = keys_;
         p.wants_taken = taken_;
         p.frames = u_->frames();
-        const uint32_t s = seq_.load(std::memory_order_relaxed);
-        seq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(&pub_, &p, sizeof p);
-        seq_.store(s + 2, std::memory_order_release);
+        pub_.write(p);
     }
 
     std::unique_ptr<Unit> u_;
@@ -466,9 +445,8 @@ private:
     uint32_t taken_ = 0, gen_[2] = {1, 1}, fx_gen_ = 1, keys_ = 0;
     uint64_t snap_at_ = 0;
     // published
-    std::vector<uint8_t> ram_buf_;
-    std::atomic<uint32_t> rseq_{0}, seq_{0};
-    Shown pub_;
+    kit::SeqlockBytes<kRam> ram_;
+    kit::Seqlock<Shown> pub_;
 };
 
 }  // namespace dppro

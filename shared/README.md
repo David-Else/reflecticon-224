@@ -13,7 +13,8 @@ plugins read the user's files at run time and remember only their paths.
 ```
 shared/
   core/    JUCE-free: Machine interface, Host (thread hand-offs), rate bridge + resampler,
-           mailbox, ROM recognition (SHA-256 / file name)
+           mailbox, seqlock (panel and battery RAM out of the audio thread), ROM recognition
+           (SHA-256 / file name)
   juce/    kit::Processor and kit::Editor (generic, built from the machine's parameter table),
            kit.cmake (add_machine_plugin), ad-hoc signing, the editor-shot tool
   tests/   host_checks.hpp: checks every machine must pass (run_standard_checks)
@@ -118,6 +119,10 @@ Optional parts of `kit::Machine`, each with what goes wrong if it is left out:
   host's MIDI goes nowhere: the plugin shows no MIDI input and an AU host offers it none.
 - A panel may read `std::chrono::steady_clock` (meter fall, key holds). In the browser the worklet
   supplies that clock from audio time (`web/page/worklet.mjs`).
+
+What the audio thread publishes for other threads (the panel, a copy of the battery RAM) goes through
+`kit::Seqlock` (`core/seqlock.hpp`): a seqlock over a plain struct copied with `memcpy` is a data race
+even though its torn copies are thrown away, and ThreadSanitizer reports it.
 
 Outside its folder a new machine is named only in two documents: the root `README.md` (the machine
 list and both folder lines) and the status table below.

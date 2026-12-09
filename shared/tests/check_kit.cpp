@@ -10,11 +10,16 @@
 //   4. MIDI (Info::midi_input), on a second test machine here: an event reaches the machine on the
 //      internal sample its host sample lands on, at any block size, and a machine that takes no MIDI
 //      gets none.
+//   5. kit::Seqlock, what the machines publish their panel and battery RAM through: a reader on another
+//      thread never gets a torn copy, and the writer never allocates (built with -fsanitize=thread,
+//      it also shows the hand-off is free of data races).
 #define KIT_COUNT_ALLOCATIONS
 #include "stub/plugin/stub_machine.hpp"
 #include "host_checks.hpp"
 #include "../core/midi.hpp"
 #include "../core/rate_bridge.hpp"
+#include "../core/seqlock.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -22,6 +27,7 @@
 #include <fstream>
 #include <memory>
 #include <thread>
+#include <vector>
 
 // The MIDI test machine: mono in, its own rate 500000/23 = 21,739.13 Hz (12 MHz / 552, a ratio to
 // every host rate that is not a whole number; given exactly, so the bridge's phase tables stay
@@ -323,6 +329,75 @@ int main(int argc, char** argv) {
               "levels and frequencies are numbers");
         check(!readouts_are_names({"L30", "C", "R30"}) && !readouts_are_names({"1/4", "1/8 dotted", "1/8 triplet"}),
               "pans and note values are numbers");
+    }
+
+    std::printf("5. kit::Seqlock\n");
+    {
+        // 155 bytes of fields (156 with the padding): not a whole number of 8-byte words
+        struct Probe {
+            uint32_t n = 7;
+            uint32_t copy[37] = {};
+            char tail[3] = {'a', 'b', 'c'};
+        };
+        kit::Seqlock<Probe> lock;
+        const Probe first = lock.read();
+        check(first.n == 7 && first.copy[36] == 0 && first.tail[2] == 'c' && lock.serial() == 0,
+              "before the first write: the struct's defaults, serial 0");
+
+        // write k: every field k, so a copy is whole when its fields agree, and its serial is k. The writer
+        // starts once the reader runs, and after each write waits a moment for a read (a writer that never
+        // stops starves the reader: it retries while a write is going on).
+        constexpr uint32_t kWrites = 100000;
+        std::atomic<bool> started{false}, done{false};
+        std::atomic<long> reads{0};
+        long torn = 0, behind = 0;
+        std::thread reader([&] {
+            uint32_t last = 0;
+            started.store(true, std::memory_order_release);
+            while (!done.load(std::memory_order_acquire)) {
+                Probe p;
+                const uint32_t serial = lock.read(p);
+                // serial 0: the defaults, read before the first write
+                bool whole = p.n == (serial ? serial : 7);
+                for (int i = 0; i < 37; i++) whole = whole && p.copy[i] == serial;
+                whole = whole && (serial ? p.tail[0] == char(serial) && p.tail[1] == char(serial + 1) && p.tail[2] == char(serial + 2)
+                                         : p.tail[0] == 'a' && p.tail[1] == 'b' && p.tail[2] == 'c');
+                torn += !whole;
+                behind += serial < last;
+                last = serial;
+                reads.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+        while (!started.load(std::memory_order_acquire)) std::this_thread::yield();
+        const long allocated = kit_test::allocations.load();
+        kit_test::counting = true;
+        Probe w;
+        for (uint32_t k = 1; k <= kWrites; k++) {
+            w.n = k;
+            std::fill(std::begin(w.copy), std::end(w.copy), k);
+            w.tail[0] = char(k), w.tail[1] = char(k + 1), w.tail[2] = char(k + 2);
+            lock.write(w);
+            const long r = reads.load(std::memory_order_relaxed);
+            for (int spin = 0; spin < 2000 && reads.load(std::memory_order_relaxed) == r; spin++) {}
+        }
+        kit_test::counting = false;
+        done.store(true, std::memory_order_release);
+        reader.join();
+        const Probe last = lock.read();
+        check(torn == 0 && behind == 0 && reads.load() > 0,
+              std::to_string(kWrites) + " writes against " + std::to_string(reads.load()) + " reads on another thread: " +
+                  std::to_string(torn) + " torn copies, " + std::to_string(behind) + " serials going back");
+        check(last.n == kWrites && lock.serial() == kWrites, "the last write is what is read, serial " + std::to_string(lock.serial()));
+        const long writer_allocated = kit_test::allocations.load() - allocated;
+        check(writer_allocated == 0, "the writer allocates nothing (" + std::to_string(writer_allocated) + ")");
+
+        // a RAM image: write_bytes() from the machine's memory, read_bytes() out
+        std::vector<uint8_t> ram(1001), out(1001);
+        for (size_t i = 0; i < ram.size(); i++) ram[i] = uint8_t(i * 37 + 11);
+        kit::SeqlockBytes<1001> bytes;
+        bytes.write_bytes(ram.data());
+        const uint32_t serial = bytes.read_bytes(out.data());
+        check(out == ram && serial == 1, "1001 bytes of memory in and out whole, serial 1");
     }
 
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);

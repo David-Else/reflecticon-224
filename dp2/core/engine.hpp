@@ -94,6 +94,7 @@
 #include "../../shared/core/mailbox.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
+#include "../../shared/core/seqlock.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -210,17 +211,12 @@ public:
     // The newest copy of the battery RAM (control thread; the copy is made by the machine's thread).
     std::string battery() const {
         std::string out(size_t(kBattery), '\0');
-        for (;;) {
-            uint32_t s0 = bseq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(out.data(), bat_, size_t(kBattery));
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (bseq_.load(std::memory_order_relaxed) == s0) return out;
-        }
+        bat_.read_bytes(out.data());
+        return out;
     }
 
     // The serial of the newest battery() copy: it changes with each copy.
-    uint32_t battery_serial() const { return bseq_.load(std::memory_order_acquire) / 2; }
+    uint32_t battery_serial() const { return bat_.serial(); }
     // Booted from a saved battery RAM image (a session), not a cold start.
     bool restored() const { return restored_; }
 
@@ -341,14 +337,7 @@ public:
     }
 
     Shown panel() const {
-        Shown p;
-        for (;;) {
-            uint32_t s0 = seq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(&p, &pub_, sizeof p);
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (seq_.load(std::memory_order_relaxed) == s0) return p;
-        }
+        return pub_.read();
     }
 
     // ---- audio thread ----
@@ -910,11 +899,7 @@ private:
 
     void snapshot_battery() {
         bat_at_ = m_->frames;
-        uint32_t s = bseq_.load(std::memory_order_relaxed);
-        bseq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(bat_, m_->ram, size_t(kBattery));
-        bseq_.store(s + 2, std::memory_order_release);
+        bat_.write_bytes(m_->ram);
     }
 
     void publish() {
@@ -953,11 +938,7 @@ private:
         p.adopt_config = adopt_panel_ ? adopt_config_ : -1;
         for (int u = 0; u < 2; u++) p.adopt_preset[u] = adopt_panel_ ? adopt_preset_[u] : -2;
         p.adopt_serial = adopt_serial_;
-        uint32_t s = seq_.load(std::memory_order_relaxed);
-        seq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(&pub_, &p, sizeof p);
-        seq_.store(s + 2, std::memory_order_release);
+        pub_.write(p);
     }
 
     std::unique_ptr<Machine> m_;
@@ -995,10 +976,8 @@ private:
     kit::Mailbox<Target> mailbox_;
     kit::PanelKeyQueue<64> keyq_;
     kit::RateBridgeT<32> bridge_;
-    uint8_t bat_[kBattery] = {};
-    std::atomic<uint32_t> bseq_{0};
-    std::atomic<uint32_t> seq_{0};
-    Shown pub_;
+    kit::SeqlockBytes<kBattery> bat_;
+    kit::Seqlock<Shown> pub_;
 };
 
 }  // namespace dp2

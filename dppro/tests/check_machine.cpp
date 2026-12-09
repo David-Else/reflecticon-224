@@ -221,7 +221,8 @@ int main(int argc, char** argv) {
         check(r.choices && r.param[size_t(param("lfo1Rate"))] == (*r.choices)[size_t(param("lfo1Rate"))].names[25],
               "LFO 1 Rate 25 [" + r.param[size_t(param("lfo1Rate"))] + "]");
         // a modulation slot: LFO 1, Absolute, onto ESP-A's first algorithm destination over its whole range
-        const auto& dest = (*r.choices)[size_t(param("modA1Dest"))];
+        // a copy: r is read again below, and the list it held is freed with it
+        const kit::Readouts::Choice dest = (*r.choices)[size_t(param("modA1Dest"))];
         int di = -1;
         for (size_t j = 0; j < dest.values.size() && di < 0; j++)
             if (std::lround(dest.values[j] * 127) >= 20) di = int(j);

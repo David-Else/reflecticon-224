@@ -48,6 +48,7 @@
 #include "../../shared/core/midi.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
+#include "../../shared/core/seqlock.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -118,13 +119,8 @@ public:
     // The newest copy of the battery RAM (control thread; the copy is made by the unit's thread).
     std::string battery() const {
         std::string out(size_t(kBattery), '\0');
-        for (;;) {
-            uint32_t s0 = bseq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(&out[0], bat_, size_t(kBattery));
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (bseq_.load(std::memory_order_relaxed) == s0) return out;
-        }
+        bat_.read_bytes(&out[0]);
+        return out;
     }
 
     // A raw panel key (panel ids: 8 * row + bit), from one control thread at a time.
@@ -155,14 +151,7 @@ public:
     }
 
     Snapshot snapshot() const {
-        Snapshot p;
-        for (;;) {
-            uint32_t s0 = seq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(static_cast<void*>(&p), &pub_, sizeof p);
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (seq_.load(std::memory_order_relaxed) == s0) return p;
-        }
+        return pub_.read();
     }
 
     // ---- audio thread ----
@@ -262,11 +251,7 @@ private:
     }
 
     void snapshot_battery() {
-        uint32_t s = bseq_.load(std::memory_order_relaxed);
-        bseq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(bat_, u_->ram, size_t(kBattery));
-        bseq_.store(s + 2, std::memory_order_release);
+        bat_.write_bytes(u_->ram);
     }
 
     void finish(bool gave_up, bool offer = true) {
@@ -446,11 +431,7 @@ private:
         p.adopt = adopt_;
         p.adopt_serial = adopt_serial_;
         p.midi_dropped = midiq_.dropped();
-        uint32_t s = seq_.load(std::memory_order_relaxed);
-        seq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(static_cast<void*>(&pub_), &p, sizeof p);
-        seq_.store(s + 2, std::memory_order_release);
+        pub_.write(p);
     }
 
     std::unique_ptr<Unit> u_;
@@ -476,10 +457,9 @@ private:
     uint32_t adopt_serial_ = 0;
 
     // publication
-    Snapshot scratch_, pub_;
-    std::atomic<uint32_t> seq_{0};
-    uint8_t bat_[kBattery] = {};
-    std::atomic<uint32_t> bseq_{0};
+    Snapshot scratch_;
+    kit::Seqlock<Snapshot> pub_;
+    kit::SeqlockBytes<kBattery> bat_;
 };
 
 }  // namespace dvp1

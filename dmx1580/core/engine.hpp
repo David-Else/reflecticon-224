@@ -28,6 +28,7 @@
 #include "../../shared/core/mailbox.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
+#include "../../shared/core/seqlock.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -428,14 +429,7 @@ public:
     }
 
     Shown shown() const {
-        Shown s;
-        for (;;) {
-            uint32_t s0 = seq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(&s, &pub_, sizeof s);
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (seq_.load(std::memory_order_relaxed) == s0) return s;
-        }
+        return pub_.read();
     }
 
     // ---- audio thread ----
@@ -500,11 +494,7 @@ private:
         u.shown(s);
         s.peak[0] = peak_[0];
         s.peak[1] = peak_[1];
-        uint32_t q = seq_.load(std::memory_order_relaxed);
-        seq_.store(q + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(&pub_, &s, sizeof s);
-        seq_.store(q + 2, std::memory_order_release);
+        pub_.write(s);
     }
 
     kit::RateBridgeT<32> bridge_;
@@ -520,8 +510,7 @@ private:
     PanelKeys keys_;
     std::atomic<int> owner_{0};   // 0 free, 1 control (typing before audio), 2 audio
     std::atomic<bool> audio_started_{false};
-    std::atomic<uint32_t> seq_{0};
-    Shown pub_;
+    kit::Seqlock<Shown> pub_;
 };
 
 }  // namespace dmxkit

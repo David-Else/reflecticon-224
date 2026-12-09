@@ -89,6 +89,7 @@
 #include "../../shared/core/mailbox.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
+#include "../../shared/core/seqlock.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -231,17 +232,13 @@ public:
     }
     // The latest RAM copy (32 KB, as Machine::ram_at gives it) and what was loaded then. Any thread.
     void ram(uint8_t* out, Loaded* l) const {
-        for (;;) {
-            uint32_t s0 = bseq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(out, bat_, size_t(kBattery));
-            *l = bat_loaded_;
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (bseq_.load(std::memory_order_relaxed) == s0) return;
-        }
+        Battery b;
+        bat_.read(b);
+        std::memcpy(out, b.ram, size_t(kBattery));
+        *l = b.loaded;
     }
     // The serial of the latest copy (Loaded::serial), to tell whether ram() has something new.
-    uint32_t ram_serial() const { return bseq_.load(std::memory_order_acquire) / 2; }
+    uint32_t ram_serial() const { return bat_.serial(); }
 
     // A panel key: raw codes 0-15 as the panel sends them, or kKnobDown / kKnobUp for one detent of the
     // data knob. From one control thread at a time.
@@ -310,14 +307,7 @@ public:
     }
 
     Shown panel() const {
-        Shown p;
-        for (;;) {
-            uint32_t s0 = seq_.load(std::memory_order_acquire);
-            if (s0 & 1) continue;
-            std::memcpy(&p, &pub_, sizeof p);
-            std::atomic_thread_fence(std::memory_order_acquire);
-            if (seq_.load(std::memory_order_relaxed) == s0) break;
-        }
+        Shown p = pub_.read();
         if (p.target_taken != target_posted_.load(std::memory_order_relaxed)) p.busy = true;
         if (p.edits_taken != edits_posted_.load(std::memory_order_relaxed)) p.editing = true;
         return p;
@@ -824,17 +814,15 @@ private:
 
     void snapshot_battery() {
         bat_at_ = m_->samples();
-        uint32_t s = bseq_.load(std::memory_order_relaxed);
-        bseq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        for (uint32_t i = 0; i < uint32_t(kBattery); i++) bat_[i] = m_->ram_at(i);
-        bat_loaded_.serial = s / 2 + 1;
-        bat_loaded_.load_gen = load_gen_;
-        bat_loaded_.config = loaded_config_;
-        std::copy(loaded_preset_, loaded_preset_ + 4, bat_loaded_.preset);
-        bat_loaded_.units = units_;
-        bat_loaded_.arrangement = m_->peek(kArrangeAddr);
-        bseq_.store(s + 2, std::memory_order_release);
+        Battery& b = bat_next_;
+        for (uint32_t i = 0; i < uint32_t(kBattery); i++) b.ram[i] = m_->ram_at(i);
+        b.loaded.serial = bat_.serial() + 1;
+        b.loaded.load_gen = load_gen_;
+        b.loaded.config = loaded_config_;
+        std::copy(loaded_preset_, loaded_preset_ + 4, b.loaded.preset);
+        b.loaded.units = units_;
+        b.loaded.arrangement = m_->peek(kArrangeAddr);
+        bat_.write(b);
     }
 
     void publish() {
@@ -866,11 +854,7 @@ private:
         p.edit_note = edit_note_;
         p.target_taken = target_taken_;
         p.edits_taken = wants_.post;
-        uint32_t s = seq_.load(std::memory_order_relaxed);
-        seq_.store(s + 1, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(&pub_, &p, sizeof p);
-        seq_.store(s + 2, std::memory_order_release);
+        pub_.write(p);
     }
 
     enum class Ed { None, Param, Mode, KeyDown, KeyUp };
@@ -916,11 +900,14 @@ private:
     kit::RateBridgeT<32> bridge_;
     std::atomic<bool> in34_{true};
     std::atomic<int> outs_{int(Outs::Mix)};
-    uint8_t bat_[kBattery] = {};
-    Loaded bat_loaded_;
-    std::atomic<uint32_t> bseq_{0};
-    std::atomic<uint32_t> seq_{0};
-    Shown pub_;
+    // the battery RAM and what was loaded then, copied together (ram()); bat_next_ is the audio thread's
+    struct Battery {
+        uint8_t ram[kBattery];
+        Loaded loaded;
+    };
+    Battery bat_next_{};
+    kit::Seqlock<Battery> bat_;
+    kit::Seqlock<Shown> pub_;
 };
 
 }  // namespace dp4
