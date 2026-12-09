@@ -50,7 +50,7 @@ struct PanelElement {
                   // takes no cell; PanelLayout::alpha then counts the string's room, dots included)
         Pot,      // a knob: `param` (host parameter) or `id` (PanelInput), `text` = dial numerals, or
                   // "low|high" for a label at each end, `size` = their cap height (0 = 2.2 mm), `style` =
-                  // DialStyle, `colour` = a coloured cap on a black knurled skirt (0 = the chrome knob)
+                  // DialStyle (with PotStyle bits), `colour` = a coloured cap on a black knurled skirt (0 = the chrome knob)
         Switch,   // a toggle: `param` (a Bool host parameter) or `id` (PanelInput, 0/1); `text` =
                   // "upper|lower" position legends are separate Text elements, `style` 1 = up is on;
                   // `style` 2 / 3: a horizontal slide switch whose left / right position is on
@@ -71,11 +71,15 @@ struct PanelElement {
     enum KeyStyle { DarkSquare = 0, KeypadCream = 1, LightSquare = 2, ColourSquare = 3, Printed = 4,
                     DarkRound = 5 };   // DarkRound: a glossy dark cap with round ends (the DP Pro)
     enum EncoderStyle { EncoderPush = 1,     // it can be pushed
-                        EncoderDimple = 2 };  // a smooth dome with a finger dimple, no pointer (the DP Pro's Value knob)
+                        EncoderDimple = 2,   // a smooth dome with a finger dimple, no pointer (the DP Pro's Value knob)
+                        EncoderSpun = 4,     // a spun-aluminium cap on a dark knurled skirt, no pointer (the DP/4's Data Entry)
+                        EncoderFlat = 8 };   // a smooth flat cap (`colour`) on a ribbed skirt, no pointer (the DP/2's data entry)
     enum LedStyle { LedRound = 0, LedBar = 1 };
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
-    enum DialStyle { DialTop = 0, Dial300 = 1 };   // DialTop: 0 near 12 o'clock over 288 degrees (the AMS
-                                                   // knobs); Dial300: the usual pot, 7 to 5 o'clock
+    enum DialStyle { DialTop = 0, Dial300 = 1,     // DialTop: 0 near 12 o'clock over 288 degrees (the AMS
+                     DialMask = 3 };               // knobs); Dial300: the usual pot, 7 to 5 o'clock
+    enum PotStyle { PotSpun = 4 };   // a bit over the DialStyle: a spun-aluminium cap with a pointer line on a
+                                     // black knurled skirt (the DP/4's level knobs); `colour` is then unused
 
     Kind kind = Text;
     float x = 0, y = 0, w = 0, h = 0;
