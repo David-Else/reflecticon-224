@@ -30,8 +30,21 @@
 // Legends: all read clearly in the photo. Judgement calls: the attenuator scales' infinity mark prints
 // as a round "OO" and is drawn as the infinity sign; the input and feedback knobs hide one numeral
 // each in every photo (the "2" and the "8"), drawn at their places in the 0-10 series; the LF / HF CUT
-// scales' 9 o'clock numeral is hidden under the cap in every photo and is left off. The knob and key
-// cap colours (blue, red, cream) are not drawn: the kit's keys come in its own styles only.
+// scales' 9 o'clock numeral is hidden under the cap in every photo and is left off.
+//
+// Key caps: the sn20923B unit's (sn1750-2A, also photographed, has green program caps and teal knobs:
+// an early variant, not drawn). Each colour is the median of the middle 60 % of the cap in the straight
+// photo: the program buttons #1a4862 (a steel blue, the out caps 1-3 and 5-8 agree within 3 levels),
+// MIXED/DRY a navy #01305a, REVERB/ECHO #c90101, REVERB PROGRAM and PUSH TO SET a lighter red #d5261c
+// (#d8271d and #d2261a), POWER cream #ecdbaf. The row button samples darker (#0d405d), as does program
+// 4 (#0d4260): most likely the two pushed in, sitting lower under the light, so the row button is drawn
+// in the program buttons' blue. The kit draws a cap lighter at the top and darker at the bottom, its
+// middle at 19.45 + 0.824 x the cap's value per channel (kit_panel.cpp: brighter(0.18) to darker(0.25)),
+// so each cap's colour is (median - 19.45) / 0.824, clamped: drawn, its middle is the photo's median
+// (the reds' and the navy's near-zero channels come out at 19). A cap the machine reports pushed in is
+// drawn lower, darker (by about the 0.86 the photo's pushed-in caps show) and with the held-key outline.
+// The PEAK LEVEL lenses and the pilot are flat rectangular bars; unlit in every photo (grey-green,
+// grey-green, amber, dull red), so the lit colours are the usual green, amber and red.
 #pragma once
 #include "../../shared/core/panel.hpp"
 #include <cmath>
@@ -84,7 +97,7 @@ inline kit::PanelLayout sst282_layout() {
     auto led = [&](float cx, float cy, int id, uint32_t col, float w = 8.0f, float h = 2.6f) {   // the flat rectangular lenses
         E e;
         e.kind = E::Led;
-        e.x = cx - w / 2, e.y = cy - h / 2, e.w = w, e.h = h, e.id = id, e.colour = col;
+        e.x = cx - w / 2, e.y = cy - h / 2, e.w = w, e.h = h, e.id = id, e.colour = col, e.style = E::LedBar;
         add(e);
     };
     auto pot = [&](float cx, float cy, float d, const char* param, int id, uint32_t cap) {
@@ -93,10 +106,10 @@ inline kit::PanelLayout sst282_layout() {
         e.x = cx - d / 2, e.y = cy - d / 2, e.w = e.h = d, e.param = param, e.id = id, e.colour = cap, e.style = E::Dial300;
         add(e);
     };
-    auto key = [&](float cx, float cy, float w, float h, int id, int style, const char* hot) {
+    auto key = [&](float cx, float cy, float w, float h, int id, uint32_t cap, const char* hot) {   // a coloured cap
         E e;
         e.kind = E::Key;
-        e.x = cx - w / 2, e.y = cy - h / 2, e.w = w, e.h = h, e.id = id, e.style = style, e.hotkey = hot;
+        e.x = cx - w / 2, e.y = cy - h / 2, e.w = w, e.h = h, e.id = id, e.style = E::ColourSquare, e.colour = cap, e.hotkey = hot;
         add(e);
     };
 
@@ -204,6 +217,8 @@ inline kit::PanelLayout sst282_layout() {
 
     // ---- input and equalisation ----
     const uint32_t black = 0xff1c1c1c, blue = 0xff2a6cc4, red = 0xffe0261c;
+    // the key caps: the photo's medians (header) #1a4862, #01305a, #c90101, #d5261c, #ecdbaf, as cap colours
+    const uint32_t capProgram = 0xff08405f, capMixed = 0xff002356, capReverb = 0xffdc0000, capRed = 0xffeb170a, capPower = 0xfffff2bd;
     struct Num { float dx, dy; const char* s; };
     auto scale = [&](float cx, float cy, std::initializer_list<Num> nums, float size) {
         for (const Num& n : nums) text(cx + n.dx, cy + n.dy, n.s, size);
@@ -241,8 +256,8 @@ inline kit::PanelLayout sst282_layout() {
     step(333.4f, 345.0f, 336.9f, 342.2f, 64.9f, 62.1f);
     step(333.4f, 344.6f, 335.8f, 342.6f, 84.4f, 78.4f);
     text(354.7f, 63.3f, "MIXED", 2.9f), text(370.3f, 63.3f, "REVERB", 2.9f);
-    key(354.9f, 71.5f, 14.8f, 7.3f, KeyMixed, E::DarkSquare, "m");
-    key(370.8f, 71.5f, 14.8f, 7.3f, KeyMode, E::DarkSquare, "e");
+    key(354.9f, 71.5f, 14.8f, 7.3f, KeyMixed, capMixed, "m");
+    key(370.8f, 71.5f, 14.8f, 7.3f, KeyMode, capReverb, "e");
     text(354.6f, 81.2f, "DRY", 2.9f), text(370.3f, 81.2f, "ECHO", 2.9f);
 
     // ---- feedback ----
@@ -267,7 +282,7 @@ inline kit::PanelLayout sst282_layout() {
     text(222.4f, 88.9f, "AUDITION DELAY PROGRAMS");
     poly({140.6f, 103.4f, 140.6f, 99.1f, 148.7f, 99.1f});
     step(150.0f, 160.8f, 152.7f, 158.2f, 101.1f, 99.1f);
-    key(139.3f, 109.8f, 14.0f, 6.9f, KeyRow, E::DarkSquare, "r");
+    key(139.3f, 109.8f, 14.0f, 6.9f, KeyRow, capProgram, "r");
     poly({140.3f, 115.9f, 140.3f, 124.6f, 149.0f, 124.6f});
     step(150.0f, 160.8f, 152.5f, 158.8f, 127.3f, 122.4f);
     const char* top[8] = {"1", "2", "3", "4", "6", "10", "22", "38"};
@@ -276,7 +291,7 @@ inline kit::PanelLayout sst282_layout() {
     for (int i = 0; i < 8; i++) {
         const float x = 169.3f + 15.03f * float(i);
         text(x + 0.8f, 101.7f, top[i], 2.9f);
-        key(x, 110.0f, 14.0f, 6.9f, KeyProgram1 + i, E::DarkSquare, hot[i]);
+        key(x, 110.0f, 14.0f, 6.9f, KeyProgram1 + i, capProgram, hot[i]);
         text(x + (i < 5 ? 0.3f : 0.6f), 122.5f, bottom[i], 2.7f);
     }
     text(193.0f, 95.5f, "ROOMS", 3.2f);
@@ -291,9 +306,9 @@ inline kit::PanelLayout sst282_layout() {
     text(304.8f, 89.3f, "REVERB");
     text(304.5f, 94.6f, "PROGRAM");
     text(304.7f, 101.7f, "LONG", 3.0f);
-    key(304.8f, 110.3f, 14.7f, 7.9f, KeyDecayA, E::DarkSquare, "l");
+    key(304.8f, 110.3f, 14.7f, 7.9f, KeyDecayA, capRed, "l");
     text(304.7f, 122.4f, "MEDIUM", 3.0f);
-    key(335.7f, 110.3f, 14.7f, 7.9f, KeyPushToSet, E::DarkSquare, "p");
+    key(335.7f, 110.3f, 14.7f, 7.9f, KeyPushToSet, capRed, "p");
     text(334.3f, 122.8f, "PUSH TO SET", 3.0f);
     poly({335.1f, 126.3f, 335.1f, 130.0f, 388.6f, 130.0f, 388.6f, 128.5f});   // the bracket to the echo delay legend
 
@@ -310,14 +325,13 @@ inline kit::PanelLayout sst282_layout() {
 
     // ---- power ----
     text(430.9f, 100.2f, "POWER");
-    key(431.2f, 111.2f, 16.9f, 7.7f, -1, E::LightSquare, "");
+    key(431.2f, 111.2f, 16.9f, 7.7f, -1, capPower, "");
     led(412.0f, 115.9f, -1, 0xffff3424, 7.8f, 2.4f);   // the pilot lamp
 
     L.notes = "The knobs are the plugin's controls; ECHO DELAY TIME is read only while PUSH TO SET is held (computer key p). "
               "Programs 1-8 (keys 1-8) are interlocked; the row (r), REVERB PROGRAM LONG/MEDIUM (l), MIXED/DRY (m) and "
               "REVERB/ECHO (e) buttons push on and off. The unit has no button lights, so only the peak LEDs are driven; "
-              "the power key and its pilot lamp are drawn only, and the "
-              "blue, red and cream cap colours are not shown.";
+              "the power key and its pilot lamp are drawn only.";
     return L;
 }
 

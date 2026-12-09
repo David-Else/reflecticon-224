@@ -127,7 +127,9 @@ public:
             case E::DarkRound: body = juce::Colour(down ? 0xff0c0b0b : 0xff1e1c1c); break;
             case E::KeypadCream: body = juce::Colour(down ? 0xffc9c2a2 : 0xffe9e2c3); edge = juce::Colour(0xff8f8a70); break;
             case E::LightSquare: body = juce::Colour(down ? 0xffb8b8b4 : 0xffdcdcd8); edge = juce::Colour(0xff8a8a86); break;
-            case E::ColourSquare: body = argb(e_.colour, 0xffdcdcd8).darker(down ? 0.15f : 0.0f); edge = body.darker(0.45f); break;
+            // a coloured cap the machine holds in (the SST-282's latching buttons) darkens as a pressed one does: in the
+            // SST-282 photo the caps pushed in read ~0.86 of the others' luminance, which darker(0.15) gives
+            case E::ColourSquare: body = argb(e_.colour, 0xffdcdcd8).darker(down || driver ? 0.15f : 0.0f); edge = body.darker(0.45f); break;
             default: body = juce::Colour(down ? 0xff0e0e0e : 0xff222222); break;
             }
             g.setColour(juce::Colours::black.withAlpha(0.6f));
