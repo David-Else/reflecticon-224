@@ -543,7 +543,7 @@ public:
     Fader(HardwarePanel &panel, int slot, bool larc, float x, float top, float bottom, float capW, float capH, int min, int max)
         : panel_(panel), slot_(slot), larc_(larc), x_(x), top_(top), bottom_(bottom), capW_(capW), capH_(capH), min_(min), max_(max) {
         setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
-        value_ = (min + max) / 2;
+        value_ = min;   // at the bottom until the machine says otherwise
     }
 
     Rectangle<float> boundsMm() const {
@@ -558,6 +558,18 @@ public:
         position = std::clamp(position, min_, max_);
         if (position != value_) {
             value_ = position;
+            repaint();
+        }
+    }
+
+    // Soft pickup, as the unit has it: whether the firmware ignores this
+    // slider until it reaches or crosses `at` (in the slider's units), where
+    // a ghost of the cap shows.
+    void setPickup(bool armed, int at) {
+        at = std::clamp(at, min_, max_);
+        if (armed != armed_ || (armed && at != pickup_)) {
+            armed_ = armed;
+            pickup_ = at;
             repaint();
         }
     }
@@ -588,9 +600,10 @@ public:
 
     void paint(Graphics &g) override {
         const float s = panel_.pxPerMm();
-        const float t = float(value_ - min_) / float(max_ - min_);
-        const float cy = (bottom_ + (top_ - bottom_) * t - (top_ - capH_ / 2 - 1.0f)) * s;
-        auto cap = Rectangle<float>(capW_ * s, capH_ * s).withCentre({getWidth() / 2.0f, cy});
+        if (armed_) {
+            paintPickup(g, s);
+        }
+        auto cap = capAt(value_, s);
         // the shadow it throws on the face
         g.setColour(Colour(0x40000000));
         g.fillRoundedRectangle(cap.translated(0, 1.1f * s).expanded(0.2f * s), 1.0f * s);
@@ -604,6 +617,29 @@ public:
     }
 
 private:
+    // The cap's rectangle (component pixels) at value `v`.
+    Rectangle<float> capAt(int v, float s) const {
+        const float t = float(v - min_) / float(max_ - min_);
+        const float cy = (bottom_ + (top_ - bottom_) * t - (top_ - capH_ / 2 - 1.0f)) * s;
+        return Rectangle<float>(capW_ * s, capH_ * s).withCentre({getWidth() / 2.0f, cy});
+    }
+
+    // Where a waiting slider takes over: a faint dashed outline of its cap
+    // there, under the real cap.
+    void paintPickup(Graphics &g, float s) const {
+        const auto ghost = capAt(pickup_, s);
+        const float r = (larc_ ? 1.2f : 0.7f) * s;
+        const Colour ink = larc_ ? Colour(0xff6f6650) : Colour(0xff050505);
+        g.setColour(ink.withAlpha(larc_ ? 0.16f : 0.22f));
+        g.fillRoundedRectangle(ghost, r);
+        juce::Path outline, dashed;
+        outline.addRoundedRectangle(ghost.reduced(0.15f * s), r);
+        const float dash[2] = {1.3f * s, 0.8f * s};
+        juce::PathStrokeType(std::max(1.0f, 0.24f * s)).createDashedStroke(dashed, outline, dash, 2);
+        g.setColour(ink.withAlpha(0.75f));
+        g.fillPath(dashed);
+    }
+
     void set(int v) {
         if (v == value_) {
             return;
@@ -645,6 +681,8 @@ private:
     float x_, top_, bottom_, capW_, capH_;
     int min_, max_;
     int value_ = 0, startValue_ = 0;
+    int pickup_ = 0;
+    bool armed_ = false;
     float startY_ = 0;
     bool dragging_ = false;
     double userUntil_ = 0;
@@ -655,6 +693,7 @@ private:
 // ===========================================================================
 HardwarePanel::HardwarePanel(PanelReader read, UiCommands &commands) : read_(std::move(read)), commands_(commands) {
     setOpaque(false);
+    mode_ = commands_.sliderMode();
     refresh();
 }
 
@@ -724,11 +763,24 @@ void HardwarePanel::refresh() {
     for (auto &k : keys_) {
         k->update();
     }
+    // A waiting slider: in Follow at the program's value (a drag takes it
+    // over from there), in Hardware where it is, with its ghost.
+    const bool follow = mode_ == UiSliderMode::Follow;
     for (size_t i = 0; i < faders_.size() && i < 6; i++) {
+        const bool waiting = state_.valid && ((state_.armed >> i) & 1) != 0;
         if (state_.valid) {
-            faders_[i]->follow(state_.positions[i]);
+            faders_[i]->follow(waiting && follow ? state_.programAt[i] : state_.positions[i]);
         }
+        faders_[i]->setPickup(waiting && !follow, state_.pickup[i]);
     }
+}
+
+void HardwarePanel::setSliderMode(UiSliderMode mode) {
+    if (mode == mode_) {
+        return;
+    }
+    mode_ = mode;
+    refresh();
 }
 
 juce::Rectangle<int> HardwarePanel::windowArea() const {

@@ -85,6 +85,48 @@ public:
         return found_;
     }
 
+    // The LARC's parameter record as prepare() found it: its base, and the
+    // byte holding the column the faders edit now.
+    uint16_t recordBase() const {
+        return base_;
+    }
+    uint16_t columnByte() const {
+        return column_;
+    }
+    // The 224's v3.2 layout (else v4.x).
+    bool v32() const {
+        return v32_;
+    }
+    // The running program, an index into the catalog's programs (-1: not
+    // known), and its variation (0: not known; the 224 has only 1). See the
+    // header for where each remote keeps them.
+    int program(Engine &engine, int &variation) {
+        variation = 0;
+        if (catalog_ == nullptr || !found_) {
+            return -1;
+        }
+        switch (catalog_->remote) {
+            case lexcat::Remote::Larc: {
+                int program = -1;
+                readLarcProgram(engine, program, variation);
+                return program;
+            }
+            case lexcat::Remote::Panel: {
+                const uint8_t mask = engine.peek(kPanelVariation);
+                for (int v = 0; v < 8; v++) {
+                    if (mask == (1u << v)) {
+                        variation = v + 1;
+                    }
+                }
+                return byIdentity(engine.peek(kPanelRecord));
+            }
+            case lexcat::Remote::Panel224:
+                variation = 1;
+                return byIdentity(engine.peek(programByte()) & 0x3f);
+        }
+        return -1;
+    }
+
     // Fill `out` from the machine. `lastProgram`/`lastVariation` carry the
     // LARC's last recognized program across calls (see the header).
     void read(Engine &engine, lexparams::MachineState &out) {
@@ -94,36 +136,16 @@ public:
         }
         out.rangeMin = catalog_->rawMin();
         out.rangeMax = catalog_->rawMax();
-        int program = -1;
         int variation = 0;
-        switch (catalog_->remote) {
-            case lexcat::Remote::Larc:
-                readLarcProgram(engine, program, variation);
-                break;
-            case lexcat::Remote::Panel: {
-                program = byIdentity(engine.peek(kPanelRecord));
-                uint8_t mask = engine.peek(kPanelVariation);
-                for (int v = 0; v < 8; v++) {
-                    if (mask == (1u << v)) {
-                        variation = v + 1;
-                    }
-                }
-                break;
+        const int program = this->program(engine, variation);
+        if (catalog_->remote == lexcat::Remote::Panel224) {
+            const uint8_t byte = engine.peek(programByte());
+            out.togglesKnown = uint8_t(1u << lexparams::kModeEnh | 1u << lexparams::kDecayOpt);
+            if ((byte & 0x40) != 0) {
+                out.toggles |= uint8_t(1u << lexparams::kModeEnh);
             }
-            case lexcat::Remote::Panel224: {
-                uint8_t byte = engine.peek(programByte());
-                program = byIdentity(byte & 0x3f);
-                variation = 1;
-                {
-                    out.togglesKnown = uint8_t(1u << lexparams::kModeEnh | 1u << lexparams::kDecayOpt);
-                    if ((byte & 0x40) != 0) {
-                        out.toggles |= uint8_t(1u << lexparams::kModeEnh);
-                    }
-                    if ((byte & 0x80) != 0) {
-                        out.toggles |= uint8_t(1u << lexparams::kDecayOpt);
-                    }
-                }
-                break;
+            if ((byte & 0x80) != 0) {
+                out.toggles |= uint8_t(1u << lexparams::kDecayOpt);
             }
         }
         if (program < 0) {

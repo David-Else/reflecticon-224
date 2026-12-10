@@ -904,6 +904,24 @@ EditorView::EditorView(const lexcat::CatalogLibrary &catalogs, const lexcat::Par
         addAndMakeVisible(modeButton_);
         panelStatus_.setFont(font(13.0f, false));
         addChildComponent(panelStatus_);
+        // UiSliderMode, in its order (item id = value + 1)
+        sliders_.addItem("Follow the program", 1);
+        sliders_.addItem("As the hardware", 2);
+        sliders_.setSelectedId(int(commands_.sliderMode()) + 1, juce::dontSendNotification);
+        sliders_.setTooltip("After a program load (or a page change) the unit ignores a slider until it reaches the "
+                            "value the program stored (soft pickup). Follow the program: the sliders jump to the "
+                            "program's values and move it from there. As the hardware: they stay put, and a ghost "
+                            "cap shows where each one takes over.");
+        sliders_.onChange = [this] {
+            const auto mode = UiSliderMode(juce::jlimit(0, 1, sliders_.getSelectedId() - 1));
+            commands_.setSliderMode(mode);
+            panel_->setSliderMode(mode);
+        };
+        addChildComponent(sliders_);
+        slidersLabel_.setText("Sliders", juce::dontSendNotification);
+        slidersLabel_.setFont(font(13.0f, false));
+        slidersLabel_.setJustificationType(juce::Justification::centredRight);
+        slidersLabel_.attachToComponent(&sliders_, true);
         hardware_ = commands_.hardwareView();
     }
     setHardwareView(hardware_);
@@ -922,6 +940,9 @@ void EditorView::setHardwareView(bool hardware) {
         commands_.setHardwareView(hardware);
         panel_->setVisible(hardware);   // hidden, it lets go of its keys
         panelStatus_.setVisible(hardware);
+        if (!hardware) {
+            sliders_.setVisible(false);   // applyPanelStatus shows it again
+        }
         modeButton_.setButtonText(hardware ? "Easy controls" : "Hardware panel");
     }
     viewport_.setVisible(!hardware);
@@ -978,6 +999,12 @@ void EditorView::applyPanelStatus(const UiSnapshot &s) {
         panelStatus_.setText(text, juce::dontSendNotification);
     }
     panelStatus_.setColour(juce::Label::textColourId, colour);
+    // The slider choice while a machine runs; otherwise the line is the status's.
+    const bool sliders = s.status != UiStatus::MissingRoms && s.status != UiStatus::MachineStopped;
+    if (sliders != sliders_.isVisible()) {
+        sliders_.setVisible(sliders);
+        resized();
+    }
 }
 
 int EditorView::contentHeight() const {
@@ -995,6 +1022,11 @@ void EditorView::resized() {
         auto area = getLocalBounds().reduced(kMargin);
         auto bar = area.removeFromTop(kRow);
         modeButton_.setBounds(bar.removeFromRight(132));
+        if (sliders_.isVisible()) {
+            bar.removeFromRight(8);
+            sliders_.setBounds(bar.removeFromRight(160));
+            bar.removeFromRight(52);   // its label
+        }
         panelStatus_.setBounds(bar.withTrimmedRight(8));
         area.removeFromTop(10);
         const juce::Point<float> mm = panel_->sizeMm();

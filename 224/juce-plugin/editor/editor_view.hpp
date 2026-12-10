@@ -3,8 +3,8 @@
 // firmware", "Audio" (Input, Output), "Program" with the program's pages as
 // labelled columns of horizontal sliders. Given a panel reader it also has
 // the hardware view: only the remote the firmware talks to
-// (hardware_panel.hpp), under one line naming the firmware, with the button
-// back to these controls.
+// (hardware_panel.hpp), under one line naming the firmware, with how its
+// sliders meet a program and the button back to these controls.
 //
 // It never touches the machine: a timer copies the published UiSnapshot
 // (ui_interface.hpp) through `read`, and every user action is a UiCommands
@@ -84,6 +84,8 @@ private:
     std::unique_ptr<HardwarePanel> panel_;
     juce::TextButton modeButton_;
     juce::Label panelStatus_;
+    juce::Label slidersLabel_;
+    juce::ComboBox sliders_;   // how the panel's sliders meet a program (UiSliderMode + 1)
     bool hardware_ = false;
     juce::Point<int> sizes_[2] = {{1040, 820}, {560, 860}};   // per mode: easy, hardware
 };

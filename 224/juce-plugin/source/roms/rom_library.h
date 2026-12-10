@@ -121,6 +121,18 @@ public:
         props.saveIfNeeded();
     }
 
+    // The same file keeps the user's editor preferences (the hardware panel's
+    // slider mode): one value per key, empty if never set.
+    static juce::String setting(const char *key) {
+        juce::PropertiesFile props(settingsFile(), settingsOptions());
+        return props.getValue(key);
+    }
+    static void setSetting(const char *key, const juce::String &value) {
+        juce::PropertiesFile props(settingsFile(), settingsOptions());
+        props.setValue(key, value);
+        props.saveIfNeeded();
+    }
+
     // The locations scan() tries, in order, with their origin labels.
     static std::vector<std::pair<juce::File, juce::String>> searchOrder() {
         std::vector<std::pair<juce::File, juce::String>> order;

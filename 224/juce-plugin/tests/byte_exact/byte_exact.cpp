@@ -38,7 +38,9 @@
 // Channels: the default pair (L = A, R = C) in every scheme, and B and D
 // (set_output_pair(1, 3)) in one more run of the first scheme.
 #include "PluginProcessor.h"
+#include "embedded.hpp"
 #include "rom_loading.hpp"
+#include "../../source/roms/rom_library.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -156,7 +158,7 @@ void apply(lexicon224x::cpu::Host &h, const ControlEvent &e) {
 // The reference: web-demo/wasm/web.cpp's lex_create + lex_load + lex_render, frame by
 // frame on Host + AnalogIO directly. Returns the four channels, interleaved,
 // for frames boot_frames..total-1.
-std::vector<float> render_reference(const lexplug::RomSet &roms, const Timeline &t, uint64_t total, bool ftz) {
+std::vector<float> render_reference(const lexplug::RomSet &roms, const Timeline &t, uint64_t total, bool ftz, bool potsAtBottom) {
     using namespace lexicon224x::cpu;
     lexicon224x::Model model = lexicon224x::Model::Lexicon224X;
     if (roms.model == 1) {
@@ -165,6 +167,11 @@ std::vector<float> render_reference(const lexplug::RomSet &roms, const Timeline 
     auto host = std::make_unique<Host>(model);
     for (const auto &chip : roms.chips) {
         std::memcpy(host->memory.data() + chip.base, chip.bytes.data(), chip.bytes.size());
+    }
+    // The one way the plugin's machine starts unlike web.cpp's: a control
+    // head's pots at the bottom, not at 128 (lexplug::startsHeadPotsAtBottom).
+    if (potsAtBottom) {
+        host->panel.pots.fill(0);
     }
     auto io = std::make_unique<lexicon224x::analog::AnalogIO>(*host);
     std::unique_ptr<juce::ScopedNoDenormals> flush;
@@ -340,6 +347,16 @@ int main(int argc, char **argv) try {
     if (!roms) {
         throw std::runtime_error("no ROM chips in " + rom_dir);
     }
+    // The set as the plugin recognizes it (its boot picks the first supported
+    // one), for its remote: does the plugin start the head's pots at the bottom?
+    bool potsAtBottom = roms->model == 1;
+    {
+        const std::vector<lexplug::roms::RomSet> sets =
+            lexplug::roms::RomLibrary::scanLocation(juce::File(juce::String::fromUTF8(rom_dir.c_str())));
+        if (const lexplug::roms::RomSet *chosen = lexplug::roms::first_supported(sets)) {
+            potsAtBottom = lexplug::startsHeadPotsAtBottom(chosen->model, lexplug::embeddedCatalogs().find(chosen->catalog_hash));
+        }
+    }
     Timeline t = read_timeline(timeline_path);
     std::stable_sort(t.events.begin(), t.events.end(),
                      [](const ControlEvent &x, const ControlEvent &y) { return x.frame < y.frame; });
@@ -348,14 +365,14 @@ int main(int argc, char **argv) try {
                 timeline_path.c_str(), roms->model, t.events.size(), (unsigned long long)PluginProcessor::boot_frames,
                 (unsigned long long)PluginProcessor::boot_frames, (unsigned long long)(total - 1));
 
-    std::vector<float> reference = render_reference(*roms, t, total, false);
+    std::vector<float> reference = render_reference(*roms, t, total, false, potsAtBottom);
     bool ok = true;
     if (!dump.empty()) {
         std::ofstream o(dump, std::ios::binary);
         o.write(reinterpret_cast<const char *>(reference.data()), std::streamsize(reference.size() * sizeof(float)));
     }
     if (ftz_reference) {
-        std::vector<float> flushed = render_reference(*roms, t, total, true);
+        std::vector<float> flushed = render_reference(*roms, t, total, true, potsAtBottom);
         size_t differing = 0;
         for (size_t i = 0; i < reference.size(); i++) {
             if (std::memcmp(&reference[i], &flushed[i], sizeof(float)) != 0) {

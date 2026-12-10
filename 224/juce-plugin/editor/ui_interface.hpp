@@ -158,6 +158,21 @@ struct UiPanel {
     // Where the remote's six pots / faders stand as the machine has them (the
     // control head's pot positions; the LARC's last received fader values).
     uint8_t positions[6];
+    // Soft pickup (the plugin's pickup.hpp): after a program load or a page
+    // change the firmware ignores a pot or fader until it reaches or crosses
+    // the stored value. Bit n set: slot n is waiting; pickup[n] is where it
+    // takes over and programAt[n] where it stands for the program's current
+    // value, in the slot's own units (pot reading 0-255, LARC fader value).
+    // Clear: live, or not known (never guessed).
+    uint8_t armed;
+    uint8_t pickup[6];
+    uint8_t programAt[6];
+};
+
+// How the hardware panel's sliders meet a program's values.
+enum class UiSliderMode : uint8_t {
+    Follow,     // a waiting slider stands at the program's value and takes over when moved (the default)
+    Hardware,   // soft pickup as on the unit: it waits at its own position, a ghost cap where it takes over
 };
 
 static_assert(std::is_trivially_copyable_v<UiPanel>, "UiPanel must stay a plain struct");
@@ -203,6 +218,10 @@ public:
     // Which view the editor shows (the processor remembers it for the next one).
     virtual void setHardwareView(bool on) = 0;
     virtual bool hardwareView() const = 0;
+    // How the panel's sliders meet a program's values (remembered the same
+    // way); panelSlider takes a waiting slider over in Follow.
+    virtual void setSliderMode(UiSliderMode mode) = 0;
+    virtual UiSliderMode sliderMode() const = 0;
 };
 
 }  // namespace lexui

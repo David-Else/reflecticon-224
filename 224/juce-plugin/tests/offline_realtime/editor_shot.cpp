@@ -5,7 +5,7 @@
 //
 //   editor_shot ROM_DIR OUT_DIR [--set NAME] [--program N] [--seconds S]
 //               [--hardware] [--keys "K K ..."] [--fader SLOT:VALUE]...
-//               [--click "C C ..."] [--hold C]
+//               [--click "C C ..."] [--hold C] [--sliders follow|hardware]
 //     OUT_DIR/editor-window.png   the editor at its default size (what a host shows)
 //     OUT_DIR/editor-full.png     the whole scrolled content
 //     OUT_DIR/panel.png           with --hardware: the panel alone, at twice the size
@@ -13,12 +13,14 @@
 // --set picks the first firmware whose name contains NAME. --keys plays the
 // hardware panel's keys after the program (ids as UiCommands::panelKey has
 // them, decimal or 0x..): K is a press of 0.1 s, +K holds it down and -K lets
-// it go (chords: "+0x2a 0x25 -0x2a"); each step is followed by 0.4 s of
-// running. --fader moves a fader or pot before the keys. --click (with
+// it go (chords: "+0x2a 0x25 -0x2a"), fSLOT:VALUE moves a fader or pot
+// (after a page change, say); each step is followed by 0.4 s of running.
+// --fader moves a fader or pot before the keys. --click (with
 // --hardware) clicks the panel's own components once the editor is open, by
 // child index (the faders first, then the keys in the order the panel makes
 // them): a mouse down, 0.1 s, a mouse up, 0.4 s. --hold keeps the mouse
-// down on one of them while the pictures are taken.
+// down on one of them while the pictures are taken. --sliders picks how the
+// panel's sliders meet a program (default: follow).
 #include "PluginProcessor.h"
 #include "../../editor/editor_view.hpp"
 #include <cstdio>
@@ -71,6 +73,7 @@ int main(int argc, char **argv) {
     bool hardware = false;
     std::string keys, clicks;
     int hold = -1;
+    std::string sliders;
     std::vector<std::pair<int, int>> faders;
     for (int i = 3; i < argc; i++) {
         std::string arg = argv[i];
@@ -88,6 +91,8 @@ int main(int argc, char **argv) {
             keys = argv[++i];
         } else if (arg == "--click") {
             clicks = argv[++i];
+        } else if (arg == "--sliders") {
+            sliders = argv[++i];
         } else if (arg == "--hold") {
             hold = std::atoi(argv[++i]);
         } else if (arg == "--fader") {
@@ -100,6 +105,14 @@ int main(int argc, char **argv) {
     }
 
     auto processor = std::make_unique<PluginProcessor>();
+    // Before any fader move: in Follow a move takes its slider over.
+    if (!sliders.empty()) {
+        if (sliders != "follow" && sliders != "hardware") {
+            std::printf("--sliders: follow or hardware\n");
+            return 2;
+        }
+        processor->uiCommands().setSliderMode(sliders == "follow" ? lexui::UiSliderMode::Follow : lexui::UiSliderMode::Hardware);
+    }
     processor->setPlayConfigDetails(2, 2, 48000.0, 512);
     processor->prepareToPlay(48000.0, 512);
     if (!processor->wait_for_boot(300.0)) {
@@ -178,6 +191,12 @@ int main(int argc, char **argv) {
         std::istringstream in(keys);
         std::string token;
         while (in >> token) {
+            if (token[0] == 'f' && token.find(':') != std::string::npos) {
+                const size_t colon = token.find(':');
+                processor->uiCommands().panelSlider(std::atoi(token.substr(1, colon - 1).c_str()), std::atoi(token.substr(colon + 1).c_str()));
+                run(0.4);
+                continue;
+            }
             int mode = 0;   // 0 press, 1 hold, 2 release
             if (token[0] == '+' || token[0] == '-') {
                 mode = token[0] == '+' ? 1 : 2;
@@ -209,6 +228,22 @@ int main(int argc, char **argv) {
     for (uint8_t p : panel.positions) {
         std::printf(" %d", p);
     }
+    std::printf(" pickup");
+    for (int i = 0; i < 6; i++) {
+        if ((panel.armed >> i) & 1) {
+            std::printf(" %d", panel.pickup[i]);
+        } else {
+            std::printf(" live");
+        }
+    }
+    std::printf(" program");
+    for (int i = 0; i < 6; i++) {
+        if ((panel.armed >> i) & 1) {
+            std::printf(" %d", panel.programAt[i]);
+        } else {
+            std::printf(" live");
+        }
+    }
     std::printf("\n");
     if (hardware) {
         processor->uiCommands().setHardwareView(true);
@@ -217,9 +252,17 @@ int main(int argc, char **argv) {
     processor->readUiSnapshot(snapshot);
     {
         const lexparams::MachineState &m = processor->scheduler().machine();
-        std::printf("host: program %d variation %d\n",
+        std::printf("host: program %d variation %d; stored",
                     lexparams::toInt(lexparams::kProgram, processor->param(lexparams::kProgram)->getValue(), m.range()),
                     lexparams::toInt(lexparams::kVariation, processor->param(lexparams::kVariation)->getValue(), m.range()));
+        for (int k = 0; k < m.sliderCount; k++) {
+            std::printf(" %d", int(m.stored[k]));
+        }
+        std::printf("; positions");
+        for (int k = 0; k < m.sliderCount; k++) {
+            std::printf(" %d", int(m.sliders[k]));
+        }
+        std::printf("\n");
     }
     std::printf("status %d, program %d, variation %d, text '%s'; tasks dispatched %llu, rejected %llu, busy on %d\n",
                 int(snapshot.status), snapshot.program, snapshot.variation, snapshot.statusText,

@@ -12,7 +12,11 @@
 // the maker's name is left off. Keys are held while the mouse is down;
 // shift-click or right-click latches one (for chords: CALL + PROGRAM, STO +
 // REG). The displays and LEDs are what the firmware last wrote (UiPanel),
-// read on the panel's own timer.
+// read on the panel's own timer. After a program load or a page change the
+// firmware ignores a slider until it reaches its stored value (soft pickup):
+// in Follow the slider stands at the program's value and takes over when
+// moved; in Hardware it stays where it is, a ghost of its cap where it will
+// take over (setSliderMode).
 #pragma once
 #include "ui_interface.hpp"
 
@@ -44,6 +48,12 @@ public:
     void refresh();
     // Let go of every key this panel holds down (mouse or latch).
     void releaseAll();
+    // How the sliders meet a program's values (UiPanel::armed, pickup,
+    // programAt).
+    void setSliderMode(UiSliderMode mode);
+    UiSliderMode sliderMode() const {
+        return mode_;
+    }
 
     void paint(juce::Graphics &) override;
     void resized() override;
@@ -77,6 +87,7 @@ private:
     UiCommands &commands_;
     UiPanel state_{};
     UiRemote remote_ = UiRemote::None;
+    UiSliderMode mode_ = UiSliderMode::Follow;
     juce::Image face_;                         // the printed face, cached per size
     std::vector<std::unique_ptr<Key>> keys_;
     std::vector<std::unique_ptr<Fader>> faders_;

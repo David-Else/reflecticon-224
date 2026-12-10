@@ -22,6 +22,11 @@
 // The tables are the web page's hardware mode (web-demo hardware.js, drawn
 // from the same service manual table and read off the running firmware).
 //
+// Each publish also says which sliders wait for their soft pickup, where
+// they take over and where the program's values put them (pickup.hpp). A
+// fader pushed with `takeOver` (the panel's "Follow the program") first makes
+// its parameter live, so a waiting slider moves the value from where it is.
+//
 // Threads: push_key / push_fader on the message thread; service() and
 // publish() on the audio thread (no allocation, no locks); read() anywhere.
 //
@@ -35,6 +40,7 @@
 // the operator resyncs from RAM before its next task (panelUsed).
 #pragma once
 #include "live_machine.hpp"
+#include "pickup.hpp"
 #include "../editor/ui_interface.hpp"
 #include "../source/params/scheduler.hpp"
 #include "../source/params/seqlock.hpp"
@@ -60,11 +66,12 @@ public:
     void push_key(int id, bool down) {
         keys_.push(id, down);
     }
-    void push_fader(int slot, int value) {
+    void push_fader(int slot, int value, bool takeOver) {
         if (slot < 0 || slot >= 6) {
             return;
         }
-        faders_[size_t(slot)].store(std::clamp(value, 0, 255), std::memory_order_relaxed);
+        // The value and the take-over travel together (kTakeOver).
+        faders_[size_t(slot)].store(std::clamp(value, 0, 255) | (takeOver ? kTakeOver : 0), std::memory_order_relaxed);
         dirty_.fetch_or(1u << slot, std::memory_order_release);
     }
 
@@ -118,7 +125,11 @@ public:
                     if ((dirty & (1u << slot)) == 0) {
                         continue;
                     }
-                    const int v = faders_[slot].load(std::memory_order_relaxed);
+                    const int pushed = faders_[slot].load(std::memory_order_relaxed);
+                    const int v = pushed & 0xff;
+                    if ((pushed & kTakeOver) != 0) {
+                        pickup::takeOver(engine, m.reader, remote_, slot);
+                    }
                     if (larc) {
                         engine.fader(slot, unsigned(std::clamp(v, 2, 254)));
                     } else {
@@ -151,8 +162,9 @@ public:
         sink.set_holding(active_);
     }
 
-    // After each host block: what the panel shows now.
-    void publish(bool operating) {
+    // After each host block: what the panel shows now. `machine`: the
+    // scheduler's last reading (where the easy controls put the sliders).
+    void publish(bool operating, const lexparams::MachineState &machine) {
         lexui::UiPanel p{};
         p.serial = ++serial_;
         p.remote = remote_;
@@ -174,11 +186,17 @@ public:
                     p.positions[slot] = engine.host().panel.pots[slot];
                 }
             }
+            const pickup::Points points = pickup::read(engine, machine_->reader, remote_, &machine);
+            p.armed = points.armed;
+            std::memcpy(p.pickup, points.at, sizeof p.pickup);
+            std::memcpy(p.programAt, points.programAt, sizeof p.programAt);
         }
         channel_.write(p);
     }
 
 private:
+    static constexpr int kTakeOver = 0x100;   // in faders_: take the slot over first
+
     static lexui::UiRemote remote_of(LiveMachine &m) {
         if (m.catalog != nullptr) {
             switch (m.catalog->remote) {

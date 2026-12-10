@@ -18,6 +18,16 @@
 
 namespace lexplug {
 
+// Whether a set's remote is a control head (the 224, the 224X), whose pots
+// the plugin starts at the bottom, where the LARC's faders start (its
+// firmware takes them as 0 until the first fader message): nothing says where
+// a real pot stands before it is touched, and the emulated head otherwise
+// powers on reading 128 (sbc/peripherals.hpp, the web demo's start). The boot
+// (PluginProcessor) and byte_exact's reference both go by it.
+inline bool startsHeadPotsAtBottom(int model, const lexcat::Catalog *catalog) {
+    return catalog != nullptr ? catalog->remote != lexcat::Remote::Larc : model == 1;
+}
+
 struct LiveMachine {
     LiveMachine(int model_, const lexcat::Catalog *catalog_) : session(model_), catalog(catalog_), model(model_) {
         port = makeOperatorPort(session.engine, catalog);

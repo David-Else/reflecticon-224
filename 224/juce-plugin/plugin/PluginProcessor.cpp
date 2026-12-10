@@ -137,6 +137,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout make_layout(PluginProcessor 
     return layout;
 }
 
+// The settings-file key and values of the panel's slider mode (UiSliderMode order).
+constexpr const char *kSliderModeKey = "sliderMode";
+constexpr const char *kSliderModeNames[2] = {"follow", "hardware"};
+
 }  // namespace
 
 // ---------------------------------------------------------------------
@@ -256,13 +260,23 @@ public:
         p_.panel_.push_key(id, down);
     }
     void panelSlider(int slot, int value) override {
-        p_.panel_.push_fader(slot, value);
+        p_.panel_.push_fader(slot, value, p_.slider_mode_.load() == lexui::UiSliderMode::Follow);
     }
     void setHardwareView(bool on) override {
         p_.hardware_view_.store(on);
     }
     bool hardwareView() const override {
         return p_.hardware_view_.load();
+    }
+    // Kept in the settings file for every later instance: someone who wants
+    // the unit's soft pickup keeps it.
+    void setSliderMode(lexui::UiSliderMode mode) override {
+        if (p_.slider_mode_.exchange(mode) != mode) {
+            lexplug::roms::RomLibrary::setSetting(kSliderModeKey, kSliderModeNames[int(mode)]);
+        }
+    }
+    lexui::UiSliderMode sliderMode() const override {
+        return p_.slider_mode_.load();
     }
 
 private:
@@ -301,6 +315,14 @@ PluginProcessor::PluginProcessor()
     }
     host_params_ = std::make_unique<Host>(*this);
     commands_ = std::make_unique<Commands>(*this);
+    {
+        const juce::String saved = lexplug::roms::RomLibrary::setting(kSliderModeKey);
+        for (int i = 0; i < 2; i++) {
+            if (saved == kSliderModeNames[i]) {
+                slider_mode_.store(lexui::UiSliderMode(i));
+            }
+        }
+    }
     lexui::UiSnapshot initial = lexui::defaultSnapshot();
     initial.status = lexui::UiStatus::Booting;
     ui_.write(initial);
@@ -531,6 +553,13 @@ void PluginProcessor::run_job(Job job, uint32_t id) {
     machine->job = id;
     copy_text(machine->hash, sizeof machine->hash, chosen->catalog_hash);
     roms::load_set(*chosen, machine->session.engine);
+    // A control head's pots start at the bottom (lexplug::startsHeadPotsAtBottom),
+    // before the first frame, so the firmware never reads anything else.
+    if (lexplug::startsHeadPotsAtBottom(chosen->model, catalog)) {
+        for (unsigned pot = 0; pot < 6; pot++) {
+            machine->session.engine.pot(pot, 0);
+        }
+    }
     bool has_test_controls = !job.controls.empty();
     machine->session.set_controls(std::move(job.controls));
     machine->session.engine.set_analog(params_[lexparams::kAnalog]->getValue() >= 0.5f);
@@ -813,7 +842,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     }
     machine_frame_.store(live_->session.frame(), std::memory_order_relaxed);
     publish_meters();
-    panel_.publish(live_->port->busy());
+    panel_.publish(live_->port->busy(), scheduler_.machine());
 }
 
 // ---------------------------------------------------------------------

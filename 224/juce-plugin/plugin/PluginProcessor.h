@@ -230,6 +230,7 @@ private:
     lexparams::Seqlock<lexui::UiSnapshot> ui_;
     uint32_t ui_serial_ = 0;
     std::atomic<bool> hardware_view_{false};   // the editor shows the hardware panel (kept for the next editor)
+    std::atomic<lexui::UiSliderMode> slider_mode_{lexui::UiSliderMode::Follow};   // how the panel's sliders meet a program (kept the same way)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };
