@@ -75,7 +75,7 @@ inline kit::PanelLayout sg323_layout() {
     auto pot = [&](float cx, float cy, float d, const char* param, uint32_t cap) {
         E e;
         e.kind = E::Pot;
-        e.x = cx - d / 2, e.y = cy - d / 2, e.w = e.h = d, e.param = param, e.colour = cap, e.style = E::Dial300;
+        e.x = cx - d / 2, e.y = cy - d / 2, e.w = e.h = d, e.param = param, e.colour = cap, e.style = E::Dial300 | E::PotWideCap;
         add(e);
     };
     auto key = [&](float cx, int id, const char* hot) {
@@ -137,34 +137,36 @@ inline kit::PanelLayout sg323_layout() {
 
     // knobs (blue: level, white: decay EQ) and the red rotary switches, at their shafts: the caps in the
     // photo sit off the shafts (the camera's angle on tall knobs), so the x is where each knob's label
-    // and its 0/10 (min/max, -/+) pair centre, which agree to 0.4 mm (re-measured 2026-11-24)
+    // and its 0/10 (min/max, -/+) pair centre, which agree to 0.4 mm (re-measured 2026-11-24). All eight are
+    // one knob: their caps measure 15.5 mm across in the photo (the red ones too: the blue and white ones
+    // only look bigger there because the camera sees their sides), on a thin knurled rim
     const uint32_t blue = 0xff2f6fd8, white = 0xffe2e0d8, red = 0xffe8241c;
     text(47.8f, 44.6f, "input");
-    pot(47.8f, 61.2f, 21.0f, "inputLevel", blue);
+    pot(47.8f, 61.2f, 18.0f, "inputLevel", blue);
     text(39.3f, 74.7f, "0", 2.2f), text(55.3f, 74.7f, "10", 2.2f);
     text(86.3f, 44.6f, "LF decay");
-    pot(85.9f, 61.2f, 21.0f, "lfEq", white);
+    pot(85.9f, 61.2f, 18.0f, "lfEq", white);
     text(76.9f, 74.7f, "min", 2.2f), text(94.0f, 74.7f, "max", 2.2f);
     text(124.2f, 44.6f, "HF decay");
-    pot(124.2f, 61.2f, 21.0f, "hfDecay", white);
+    pot(124.2f, 61.2f, 18.0f, "hfDecay", white);
     text(115.8f, 74.7f, "min", 2.2f), text(132.2f, 74.7f, "max", 2.2f);
     text(162.6f, 44.6f, "direct");
-    pot(162.6f, 61.2f, 21.0f, "directMix", blue);
+    pot(162.6f, 61.2f, 18.0f, "directMix", blue);
     text(154.1f, 74.7f, "0", 2.2f), text(170.9f, 74.7f, "10", 2.2f);
     text(181.9f, 59.0f, "mix");
     text(201.4f, 44.6f, "reverb");
-    pot(201.2f, 61.2f, 21.0f, "reverbMix", blue);
+    pot(201.2f, 61.2f, 18.0f, "reverbMix", blue);
     text(193.0f, 74.7f, "0", 2.2f), text(208.7f, 74.7f, "10", 2.2f);
 
     text(246.3f, 44.6f, "room");
-    pot(246.5f, 63.4f, 18.5f, "room", red);
+    pot(246.5f, 63.4f, 18.0f, "room", red);
     text(234.9f, 74.7f, "\xe2\x88\x92", 2.4f), text(258.3f, 74.7f, "+", 2.4f);
     text(294.2f, 44.6f, "pre delay");
-    pot(294.0f, 63.4f, 18.5f, "predelay", red);
+    pot(294.0f, 63.4f, 18.0f, "predelay", red);
     text(282.6f, 74.7f, "\xe2\x88\x92", 2.4f), text(305.3f, 74.7f, "+", 2.4f);
     text(342.4f, 44.6f, "decay");
     text(342.4f, 48.5f, "time");
-    pot(342.3f, 63.4f, 18.5f, "decay", red);
+    pot(342.3f, 63.4f, 18.0f, "decay", red);
     text(330.6f, 74.7f, "\xe2\x88\x92", 2.4f), text(354.2f, 74.7f, "+", 2.4f);
 
     // the override keys and power

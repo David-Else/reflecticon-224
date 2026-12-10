@@ -82,37 +82,41 @@ inline kit::PanelLayout rmx16_layout() {
         add(e);
     };
 
-    // rack ears and the panel screws
-    hole(8.0f, 5.2f, 0), hole(475.0f, 5.2f, 0), hole(8.0f, 83.7f, 0), hole(475.0f, 83.7f, 0);
-    hole(25.5f, 9.0f, 1), hole(457.5f, 9.0f, 1), hole(25.5f, 80.5f, 1), hole(457.5f, 80.5f, 1);
+    // rack ears and the panel screws. The AMS grid, shared with the DMX 15-80S panel (the same chassis and
+    // keypad; both units' retrogear photos agree to 0.4 mm, measured with the rack slots as the ruler: their
+    // centres at the EIA 6.35 / 82.55 mm): the sections from x 33.1 to 449.5 and y 2.9 to 75.4, the model
+    // strip 78.0-86.3, the keypad section 357.8-426.8 and power 429.4-449.5. Against that ruler the keys,
+    // LEDs and knobs outside the display section were 1.3-1.6 mm low and power 2.5 mm right: moved.
+    hole(9.5f, 6.35f, 0), hole(473.5f, 6.35f, 0), hole(9.5f, 82.55f, 0), hole(473.5f, 82.55f, 0);
+    hole(25.5f, 9.2f, 1), hole(457.5f, 9.2f, 1), hole(25.5f, 79.7f, 1), hole(457.5f, 79.7f, 1);
 
     // the maker's plate: left empty (no maker's name or logo is drawn)
-    frame(33.3f, 2.6f, 100.3f, 36.8f);
+    frame(33.1f, 2.9f, 100.3f, 35.3f);
 
     // input / o/flo / output
-    frame(33.3f, 38.6f, 100.3f, 78.8f);
-    hole(38.3f, 43.3f, 1);
-    text(47.6f, 44.3f, "in", 3.25f);
-    text(66.4f, 46.8f, "o/flo", 3.25f);
-    text(85.6f, 44.3f, "out", 3.25f);
-    ppot(47.5f, 62.4f, 19.5f, "input");
-    ppot(85.6f, 62.4f, 19.5f, "output");
+    frame(33.1f, 37.6f, 100.3f, 75.4f);
+    hole(38.3f, 41.7f, 1);
+    text(47.6f, 42.7f, "in", 3.25f);
+    text(66.4f, 45.2f, "o/flo", 3.25f);
+    text(85.6f, 42.7f, "out", 3.25f);
+    ppot(47.5f, 60.8f, 19.5f, "input");
+    ppot(85.6f, 60.8f, 19.5f, "output");
     // o/flo (processing overflow) under its legend, then the level LEDs red, yellow, green (manual p.10)
-    led(66.4f, 51.6f, LedOverflow, 0xffff3020, 3.8f);
-    led(66.4f, 57.9f, LedLevel6, 0xffff3020, 3.8f);
-    led(66.4f, 65.2f, LedLevel12, 0xffffa020, 3.8f);
-    led(66.4f, 71.8f, LedLevel18, 0xff30d040, 3.8f);
+    led(66.4f, 50.0f, LedOverflow, 0xffff3020, 3.8f);
+    led(66.4f, 56.3f, LedLevel6, 0xffff3020, 3.8f);
+    led(66.4f, 63.6f, LedLevel12, 0xffffa020, 3.8f);
+    led(66.4f, 70.2f, LedLevel18, 0xff30d040, 3.8f);
 
     // pot
-    frame(102.4f, 2.6f, 132.6f, 78.8f);
-    pot(117.8f, 22.2f, 19.5f, InPot);
-    text(117.5f, 45.6f, "pot", 3.25f);
-    hole(106.3f, 74.1f, 1);
-    key(117.5f, 60.0f, 15.5f, 14.5f, 1, "", E::DarkSquare);
-    led(117.5f, 55.6f, 9, 0xffff2a1a, 2.2f);
+    frame(102.4f, 2.9f, 132.6f, 75.4f);
+    pot(117.8f, 21.5f, 19.5f, InPot);
+    text(117.5f, 44.4f, "pot", 3.25f);   // level with the function keys' labels, as in the photos
+    hole(106.3f, 72.6f, 1);
+    key(117.5f, 58.6f, 15.5f, 14.5f, 1, "", E::DarkSquare);
+    led(117.5f, 54.2f, 9, 0xffff2a1a, 2.2f);
 
     // display and the function keys
-    frame(135.2f, 2.6f, 356.0f, 78.8f);
+    frame(135.2f, 2.9f, 355.6f, 75.4f);
     {
         E w;
         w.kind = E::Window;
@@ -159,47 +163,47 @@ inline kit::PanelLayout rmx16_layout() {
     const FK fk[9] = {{157.2f, 2, 8, ""}, {182.4f, 3, 7, ""}, {206.8f, 4, 6, ""}, {233.6f, 5, 5, ""}, {251.4f, 6, 4, ""},
                       {275.6f, 7, 3, ""}, {293.2f, 8, 2, ""}, {318.4f, 9, 1, "DOWN"}, {336.2f, 10, 0, "UP"}};
     for (auto& f : fk) {
-        key(f.cx, 60.0f, 17.4f, 14.5f, f.code, "", E::DarkSquare, f.hot);
-        led(f.cx, 55.6f, f.led, 0xffff2a1a, 2.2f);
+        key(f.cx, 58.6f, 17.4f, 14.5f, f.code, "", E::DarkSquare, f.hot);
+        led(f.cx, 54.2f, f.led, 0xffff2a1a, 2.2f);
     }
 
     // keypad (cream keys on a black rubber bezel)
-    frame(358.3f, 2.6f, 429.2f, 78.8f);
+    frame(357.8f, 2.9f, 426.8f, 75.4f);
     {
         E b;
         b.kind = E::Frame;
         b.style = 1;
         b.colour = 0xff1a1a1a;   // the rubber bezel: dark grey, round corners
         b.size = 3.0f;
-        b.x = 364.0f, b.y = 7.0f, b.w = 59.6f, b.h = 66.0f;
+        b.x = 362.6f, b.y = 5.9f, b.w = 61.0f, b.h = 67.2f;
         add(b);
     }
-    // the AMS keypad (the same part as the DMX's), measured on retrogear-2952 and the DMX's 2943:
-    // a 12.8 mm pitch both ways, 8.5 x 6.6 mm caps
-    const float kx[4] = {374.0f, 386.8f, 399.6f, 412.4f}, ky[4] = {21.5f, 34.3f, 47.1f, 59.9f};
+    // the AMS keypad (the same part as the DMX's, at the same place on both panels): a 12.8 mm pitch both
+    // ways, 8.5 x 6.6 mm caps
+    const float kx[4] = {374.1f, 386.9f, 399.7f, 412.5f}, ky[4] = {19.9f, 32.7f, 45.5f, 58.3f};
     const char* legend[4][4] = {{"1", "2", "3", "A"}, {"4", "5", "6", "B"}, {"7", "8", "9", "C"}, {"*", "0", "#", "D"}};
     const char* hot[4][4] = {{"1", "2", "3", "a"}, {"4", "5", "6", "b"}, {"7", "8", "9", "c"}, {"*.", "0", "#\r", "d"}};
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++) key(kx[c], ky[r], 8.5f, 6.6f, 100 + 10 * c + (r + 1), legend[r][c], E::KeypadCream, hot[r][c]);
 
     // power
-    frame(431.3f, 2.6f, 452.8f, 78.8f);
-    text(442.0f, 13.6f, "on", 3.25f);
+    frame(429.4f, 2.9f, 449.5f, 75.4f);
+    text(439.45f, 12.1f, "on", 3.25f);
     {
         E s;
         s.kind = E::Switch;
         // the same bat toggle as the DMX 15-80's (both units' photos), at the DMX panel's 6 x 11 mm
-        s.x = 439.0f, s.y = 16.5f, s.w = 6.0f, s.h = 11.0f, s.id = InPower, s.style = 1;
+        s.x = 436.45f, s.y = 15.0f, s.w = 6.0f, s.h = 11.0f, s.id = InPower, s.style = 1;
         add(s);
     }
-    text(442.0f, 31.2f, "off", 3.25f);
-    hole(446.4f, 45.5f, 1);
-    led(442.0f, 61.0f, 10, 0xffff2a1a, 3.6f);
-    text(442.0f, 74.0f, "power", 3.25f);
+    text(439.45f, 29.7f, "off", 3.25f);
+    hole(443.85f, 44.0f, 1);
+    led(439.45f, 59.5f, 10, 0xffff2a1a, 3.6f);
+    text(439.45f, 72.5f, "power", 3.25f);
 
     // the model strip
-    frame(33.3f, 80.1f, 452.8f, 87.4f);
-    text(242.0f, 83.75f, "model  rmx 16 : digital  reverberation  system", 4.4f);   // the maker's name and town left off
+    frame(33.1f, 78.0f, 449.5f, 86.3f);
+    text(241.3f, 82.15f, "model  rmx 16 : digital  reverberation  system", 4.4f);   // the maker's name and town left off
     L.elements.back().tracking = 0.06f;   // set wider than the legends (the photo: 19 % wider than solid at 8 % taller)
 
     L.inputs = {{InPot, "pot", 0, 255, 128}, {InPower, "power", 0, 1, 1}};

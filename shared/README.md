@@ -14,7 +14,8 @@ plugins read the user's files at run time and remember only their paths.
 shared/
   core/    JUCE-free: Machine interface, Host (thread hand-offs), rate bridge + resampler,
            mailbox, seqlock (panel and battery RAM out of the audio thread), ROM recognition
-           (SHA-256 / file name)
+           (SHA-256 / file name), the hardware panel layout (panel.hpp) and the baker that lights
+           it as one object for the editor (panel_bake)
   juce/    kit::Processor and kit::Editor (generic, built from the machine's parameter table),
            kit.cmake (add_machine_plugin), ad-hoc signing, the editor-shot tool
   tests/   host_checks.hpp: checks every machine must pass (run_standard_checks)

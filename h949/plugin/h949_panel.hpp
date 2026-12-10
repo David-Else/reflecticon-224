@@ -547,17 +547,10 @@ inline kit::PanelLayout h949_layout() {
     text(430.0f, 70.3f, "OFF", 1.9f, E::Right);
     text(444.0f, 70.3f, "ON", 1.9f, E::Left);
     {
-        const float cx = 436.5f, cy = 70.3f;
-        Pen nut;
-        nut.poly({{cx - 3.3f, cy}, {cx - 1.65f, cy - 2.86f}, {cx + 1.65f, cy - 2.86f}, {cx + 3.3f, cy}, {cx + 1.65f, cy + 2.86f}, {cx - 1.65f, cy + 2.86f}});
-        shape(nut, 0xff9c9a90);
-        Pen bush;
-        bush.circle(cx, cy, 2.0f);
-        shape(bush, 0xff57554f);
-        line({{cx, cy}, {cx + 4.4f, cy + 1.0f}}, 1.3f, 0xffcfcfca);
-        Pen tip;
-        tip.circle(cx + 4.4f, cy + 1.0f, 0.95f);
-        shape(tip, 0xffecece8);
+        E s;   // no parameter: drawn only, thrown to ON
+        s.kind = E::Switch;
+        s.x = 436.5f - 5.5f, s.y = 70.3f - 3.0f, s.w = 11.0f, s.h = 6.0f, s.style = 4;
+        L.elements.push_back(s);
     }
     L.notes = "Measured off photographs of a unit. POWER is drawn only. The three green NORMAL LEDs' levels are not "
               "printed (-18, -12, -6 dB below clipping assumed).";

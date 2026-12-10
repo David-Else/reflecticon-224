@@ -162,7 +162,11 @@ export class Panel {
           else el('circle', { cx: e.x + e.w / 2, cy: e.y + e.h / 2, r: e.w / 2, fill: '#2a2a2a', stroke: '#111', 'stroke-width': 0.3 }, s);
           break;
         case 'frame':
-          if (e.style === 1) el('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 0.5, fill: hex(e.colour, 0xb0b0b0) }, s);
+          if (e.style === 2) {   // a plate set into the face: its shadowed rim, then the plate
+            const rgb = parseInt(hex(e.colour, 0xb0b0b0).slice(1), 16), dim = (c) => Math.round(((rgb >> c) & 255) * 0.75);
+            el('rect', { x: e.x - 0.4, y: e.y - 0.4, width: e.w + 0.8, height: e.h + 0.8, rx: (e.size || 0.5) + 0.3, fill: `rgb(${dim(16)},${dim(8)},${dim(0)})` }, s);
+          }
+          if (e.style === 1 || e.style === 2) el('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: e.style === 2 ? (e.size || 0.5) : 0.5, fill: hex(e.colour, 0xb0b0b0) }, s);
           else el('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 0.4, fill: 'none', stroke: ink, 'stroke-width': 0.32 }, s);
           break;
         case 'path': el('path', { d: e.text, fill: hex(e.colour, L.ink) }, s); break;
@@ -468,18 +472,22 @@ export class Panel {
   toggle(parent, e) {
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
     const g = el('g', { class: 'switch' + (e.param || e.id >= 0 ? ' live' : '') }, parent);
-    if (e.style >= 2) { this.slide(g, e); return; }
-    // sized from the element, as the JUCE editor draws it
-    const len = e.h * 0.4, wid = e.w * 0.24;
-    el('circle', { cx, cy, r: e.w * 0.3, fill: 'url(#kitNut)' }, g);
-    el('circle', { cx, cy, r: e.w * 0.185, fill: '#3a3a38' }, g);
-    const lever = el('rect', { x: cx - wid / 2, width: wid, height: len, rx: wid * 0.45, fill: 'url(#kitLever)' }, g);
-    const tip = el('circle', { cx, r: wid * 0.625, fill: '#f8f8f6' }, g);
+    if (e.style === 2 || e.style === 3) { this.slide(g, e); return; }
+    // sized from the element, as the JUCE editor draws it; a sideways one (styles 4, 5) is the upright one
+    // turned a quarter clockwise, so its up is right
+    const side = e.style >= 4, across = side ? e.h : e.w, along = side ? e.w : e.h;
+    const t = side ? el('g', { transform: `rotate(90 ${cx} ${cy})` }, g) : g;
+    const len = along * 0.4, wid = across * 0.24;
+    el('circle', { cx, cy, r: across * 0.3, fill: 'url(#kitNut)' }, t);
+    el('circle', { cx, cy, r: across * 0.185, fill: '#3a3a38' }, t);
+    const lever = el('rect', { x: cx - wid / 2, width: wid, height: len, rx: wid * 0.45, fill: 'url(#kitLever)' }, t);
+    const tip = el('circle', { cx, r: wid * 0.625, fill: '#f8f8f6' }, t);
     const rg = this.range(e);
     if (rg) el('title', {}, g).textContent = rg.name;
     const show = () => {
-      const on = (e.param || e.id >= 0) ? this.value(e) > 0.5 : e.style === 1;
-      const upPos = on === (e.style === 1);
+      const upOn = e.style === 1 || e.style === 4;
+      const on = (e.param || e.id >= 0) ? this.value(e) > 0.5 : upOn;
+      const upPos = on === upOn;
       lever.setAttribute('y', upPos ? cy - len * 0.95 : cy - len * 0.05);
       tip.setAttribute('cy', upPos ? cy - len * 0.95 + wid / 2 : cy + len * 0.95 - wid / 2);
     };

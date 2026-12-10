@@ -43,7 +43,10 @@ constexpr int lettering(int face, int weight) { return face * 1000 + weight; }
 
 struct PanelElement {
     enum Kind {
-        Frame,    // a printed outline (rounded rectangle), `text` = caption in a gap in its top edge
+        Frame,    // a printed outline (rounded rectangle), `text` = caption in a gap in its top edge.
+                  // `style` 1: a filled plate in `colour`, `size` = its corner radius (0 = 0.5 mm); `style` 2:
+                  // the same plate set into the face (the face round it stands 1.6 mm proud, so the parts
+                  // on the plate belong inside it; flat renderers draw a darker rim round it instead)
         Window,   // a display window (filter glass): `colour` = its tint (0 = dark red), `style` 1 = round ends
         Text,     // a printed legend: `text`, `size` = cap height (mm, 0 = 2.1), `style` = Justify
         Key,      // a momentary key: `id` = key id for Machine::panel_key, `text` = legend on the cap
@@ -69,7 +72,9 @@ struct PanelElement {
                   // DialStyle (with PotStyle bits), `colour` = a coloured cap on a black knurled skirt (0 = the chrome knob)
         Switch,   // a toggle: `param` (a Bool host parameter) or `id` (PanelInput, 0/1); `text` =
                   // "upper|lower" position legends are separate Text elements, `style` 1 = up is on;
-                  // `style` 2 / 3: a horizontal slide switch whose left / right position is on
+                  // `style` 2 / 3: a horizontal slide switch whose left / right position is on;
+                  // `style` 4 / 5: a toggle thrown sideways, right / left is on (w = along the throw). One
+                  // with neither `param` nor `id` is drawn only, in its on position
         Hole,     // a rack-ear slot or a screw head (`style` 0 slot, 1 screw)
         Path,     // printed artwork (a logo): `text` = SVG path data in panel millimetres (M L H V C Q A Z,
                   // absolute or relative), filled with `colour` (non-zero winding); x/y/w/h = its bounds
@@ -98,8 +103,10 @@ struct PanelElement {
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
     enum DialStyle { DialTop = 0, Dial300 = 1,     // DialTop: 0 near 12 o'clock over 288 degrees (the AMS
                      DialMask = 3 };               // knobs); Dial300: the usual pot, 7 to 5 o'clock
-    enum PotStyle { PotSpun = 4 };   // a bit over the DialStyle: a spun-aluminium cap with a pointer line on a
-                                     // black knurled skirt (the DP/4's level knobs); `colour` is then unused
+    enum PotStyle { PotSpun = 4,      // bits over the DialStyle: a spun-aluminium cap with a pointer line on a
+                                      // black knurled skirt (the DP/4's level knobs); `colour` is then unused
+                    PotWideCap = 8 }; // a coloured cap nearly the knob's width on a thin knurled rim (the Ursa
+                                      // Majors'); without it a coloured cap is about three quarters of the width
 
     Kind kind = Text;
     float x = 0, y = 0, w = 0, h = 0;

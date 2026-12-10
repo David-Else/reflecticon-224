@@ -73,6 +73,7 @@ function(add_machine_plugin target)
         ${KIT_JUCE_DIR}/kit_processor.cpp
         ${KIT_JUCE_DIR}/kit_editor.cpp
         ${KIT_JUCE_DIR}/kit_panel.cpp
+        ${KIT_JUCE_DIR}/../core/panel_bake.cpp
         ${A_SOURCES})
     target_include_directories(${target} PRIVATE ${KIT_JUCE_DIR} ${A_INCLUDE_DIRS})
     target_compile_definitions(${target}

@@ -108,7 +108,7 @@ inline kit::PanelLayout sst282_layout() {
     auto pot = [&](float cx, float cy, float d, const char* param, int id, uint32_t cap) {
         E e;
         e.kind = E::Pot;
-        e.x = cx - d / 2, e.y = cy - d / 2, e.w = e.h = d, e.param = param, e.id = id, e.colour = cap, e.style = E::Dial300;
+        e.x = cx - d / 2, e.y = cy - d / 2, e.w = e.h = d, e.param = param, e.id = id, e.colour = cap, e.style = E::Dial300 | E::PotWideCap;
         add(e);
     };
     auto key = [&](float cx, float cy, float w, float h, int id, uint32_t cap, const char* hot) {   // a coloured cap
@@ -231,7 +231,7 @@ inline kit::PanelLayout sst282_layout() {
     const std::initializer_list<Num> zeroTen = {{-6.8f, 12.7f, "0"}, {-13.8f, -0.5f, "2"}, {-6.9f, -11.8f, "4"},
                                                 {7.0f, -11.8f, "6"},  {13.8f, -0.5f, "8"},  {6.8f, 12.7f, "10"}};
     head(58.3f, 41.2f, "INPUT LEVEL");
-    pot(56.0f, 58.8f, 20.0f, "inputLevel", -1, black);
+    pot(56.0f, 58.8f, 21.5f, "inputLevel", -1, black);
     scale(56.0f, 58.8f, zeroTen, 2.0f);
     head(100.4f, 38.2f, "EQUALIZATION");
     text(85.8f, 43.4f, "LF CUT"), text(113.1f, 43.4f, "HF CUT");
@@ -249,7 +249,7 @@ inline kit::PanelLayout sst282_layout() {
     const char* klabel[5] = {"DIRECT", "TAPS 1 & 2", "TAPS 3 & 4", "TAPS 5 & 6", "TAPS 7 & 8"};
     for (int i = 0; i < 5; i++) {
         text(kx[i], 38.2f, klabel[i]);
-        pot(kx[i], 59.5f, 20.0f, kparam[i], -1, blue);
+        pot(kx[i], 59.5f, 21.5f, kparam[i], -1, blue);
         scale(kx[i], 59.5f, atten, 2.7f);
     }
     poly({141.3f, 31.8f, 153.9f, 31.8f, 153.9f, 34.6f});   // the DIRECT path mark over its legend
@@ -268,7 +268,7 @@ inline kit::PanelLayout sst282_layout() {
     // ---- feedback ----
     text(407.9f, 36.1f, "REVERB/ECHO");
     text(407.6f, 41.2f, "FEEDBACK");
-    pot(407.4f, 59.1f, 20.0f, "feedback", -1, red);
+    pot(407.4f, 59.1f, 21.5f, "feedback", -1, red);
     scale(407.4f, 59.1f, zeroTen, 2.0f);
 
     // ---- the model legend (the maker's name above it is left off) and the peak meter ----
@@ -318,7 +318,7 @@ inline kit::PanelLayout sst282_layout() {
     poly({335.1f, 126.3f, 335.1f, 130.0f, 388.6f, 130.0f, 388.6f, 128.5f});   // the bracket to the echo delay legend
 
     // ---- echo delay time (a panel input: the echo SAR reads it, not the host) ----
-    pot(387.9f, 99.4f, 20.0f, "", kEchoPotInput, red);
+    pot(387.9f, 99.4f, 21.5f, "", kEchoPotInput, red);
     {
         const float ex[10] = {380.3f, 373.5f, 372.2f, 377.3f, 386.1f, 395.6f, 404.4f, 405.7f, 401.5f, 396.6f};
         const float ey[10] = {113.7f, 106.5f, 95.8f, 87.2f, 82.7f, 84.0f, 91.2f, 100.9f, 110.6f, 113.7f};

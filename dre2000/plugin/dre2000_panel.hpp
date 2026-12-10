@@ -94,10 +94,10 @@ inline kit::PanelLayout dre2000_layout() {
         e.x = x0, e.y = y0, e.w = x1 - x0, e.h = y1 - y0, e.colour = col;
         add(e);
     };
-    auto plate = [&](float x, float y, float w, float h, uint32_t col, float corner = 0.7f) {
+    auto plate = [&](float x, float y, float w, float h, uint32_t col, float corner = 0.7f, int style = 1) {
         E e;
         e.kind = E::Frame;
-        e.style = 1;
+        e.style = style;
         e.x = x, e.y = y, e.w = w, e.h = h, e.colour = col, e.size = corner;
         add(e);
     };
@@ -141,8 +141,7 @@ inline kit::PanelLayout dre2000_layout() {
                    white = 0xfff2f2f0, darkInk = 0xff2a2a2a;
 
     // ---- the case: the logo strip (the maker's name left off), the recessed key field, DIGITAL ----
-    plate(8.6f, 29.6f, 152.8f, 266.8f, 0xff8e8f8c, 3.3f);   // the recess's shadowed edge
-    plate(9.0f, 30.0f, 152.0f, 266.0f, 0xffbcbdb9, 3.0f);   // the membrane
+    plate(9.0f, 30.0f, 152.0f, 266.0f, 0xffbcbdb9, 3.0f, 2);   // the membrane, set into the case
     text(14.0f, 21.0f, "DIGITAL REVERBERATOR", 2.3f, E::Left, 0xff303030);
     {
         std::string d;

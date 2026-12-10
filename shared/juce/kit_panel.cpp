@@ -10,6 +10,35 @@ namespace {
 using E = PanelElement;
 juce::Colour argb(uint32_t c, uint32_t fallback) { return juce::Colour(c ? c : fallback); }
 
+// The baked finish's lit LED, over the lens the baker drew dark: a hot core going to the lens's own
+// colour at its edge, and a soft bloom around it. Nothing when dark (the baked lens is the dark LED).
+void paintLit(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour col, float lv, bool bar) {
+    if (lv <= 0) return;
+    lv = std::min(1.0f, lv);
+    const auto c = r.getCentre();
+    if (bar) {
+        const float gl = std::min(r.getWidth(), r.getHeight()) * 0.3f;   // a bloom in fine steps, so it shows no rings
+        for (int i = 8; i >= 1; i--) {
+            g.setColour(col.withAlpha(0.035f * lv));
+            g.fillRoundedRectangle(r.expanded(gl * float(i)), gl * float(i));
+        }
+        g.setColour(col.interpolatedWith(juce::Colours::white, 0.2f).withAlpha(lv));
+        g.fillRoundedRectangle(r, std::min(r.getWidth(), r.getHeight()) * 0.2f);
+        g.setColour(col.interpolatedWith(juce::Colours::white, 0.6f).withAlpha(0.8f * lv));
+        g.fillRoundedRectangle(r.reduced(r.getWidth() * 0.15f, r.getHeight() * 0.28f), std::min(r.getWidth(), r.getHeight()) * 0.15f);
+        return;
+    }
+    const float R = r.getWidth() / 2;
+    juce::ColourGradient bloom(col.withAlpha(0.4f * lv), c.x, c.y, col.withAlpha(0.0f), c.x + R * 3.4f, c.y, true);
+    bloom.addColour(0.24, col.withAlpha(0.4f * lv));
+    g.setGradientFill(bloom);
+    g.fillEllipse(juce::Rectangle<float>(R * 6.8f, R * 6.8f).withCentre(c));
+    juce::ColourGradient core(col.interpolatedWith(juce::Colours::white, 0.65f).withAlpha(lv), c.x, c.y, col.darker(0.4f).withAlpha(lv), c.x + R, c.y, true);
+    core.addColour(0.5, col.withAlpha(lv));
+    g.setGradientFill(core);
+    g.fillEllipse(r);
+}
+
 // ---- the lettering's faces (shared/fonts/README.md), loaded from the plugin's own data on every platform ----
 struct Cut {
     int face, weight;
@@ -118,6 +147,7 @@ public:
         r = r.withSizeKeepingCentre(d, d);
         const auto c = r.getCentre();
         const float ang = a0 + pos * (a1 - a0);
+        if (bool(sl.getProperties()["baked"])) return;   // the baked panel draws it
         if (bool(sl.getProperties()["spun"])) {   // a spun-aluminium cap on a black knurled skirt, a white line from its centre
             g.setColour(juce::Colours::black.withAlpha(0.45f));   // shadow
             g.fillEllipse(r.translated(0.0f, d * 0.04f));
@@ -219,8 +249,25 @@ public:
         const bool down = v_.holds(e_.id) || v_.lockedIn(e_.id), driver = v_.driverHolds(e_.id);
         const bool printed = e_.style == E::Printed;   // a flat membrane key over the layout's artwork
         auto r = getLocalBounds().toFloat().reduced(printed ? 0.0f : 0.25f * s);
-        if ((down || driver) && !printed) r = r.translated(0.0f, 0.35f * s);
         const float corner = e_.style == E::DarkRound ? r.getHeight() * 0.45f : 0.5f * s;
+        if (v_.bakedFinish()) {   // the baked panel draws the cap and its legend; here only lit LEDs and outlines
+            const float dy = (down || driver) && !printed ? PanelBaker::kPressMm * s : 0.0f;
+            r = r.translated(0.0f, dy);
+            for (const E* led : leds_) {
+                uint8_t level = v_.ledLevel(led->id);
+                auto col = argb(led->colour, 0xffff2a1a);
+                if (led->colour2 != 0 && led->id >= 0)
+                    if (const uint8_t l2 = v_.ledLevel(led->id + 1); l2 > level) col = argb(led->colour2, 0xff3fbf4a), level = l2;
+                const auto lr = juce::Rectangle<float>((led->x - e_.x) * s, (led->y - e_.y) * s + dy, led->w * s, led->h * s);
+                paintLit(g, led->style == E::LedBar ? lr : lr.withHeight(lr.getWidth()), col, level / 255.0f, led->style == E::LedBar);
+            }
+            if (driver || latched_) {
+                g.setColour(latched_ ? juce::Colour(0xff60c0ff) : juce::Colour(0xffffb040).withAlpha(0.85f));
+                g.drawRoundedRectangle(r.expanded(0.2f * s), corner, std::max(1.2f, 0.35f * s));
+            }
+            return;
+        }
+        if ((down || driver) && !printed) r = r.translated(0.0f, 0.35f * s);
         juce::Colour body, edge = juce::Colour(0xff050505);
         if (printed) {
             if (down) {
@@ -351,7 +398,8 @@ private:
 class FaderLook : public juce::LookAndFeel_V4 {
 public:
     void drawLinearSlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float, float, juce::Slider::SliderStyle st,
-                          juce::Slider&) override {
+                          juce::Slider& sl) override {
+        if (bool(sl.getProperties()["baked"])) return;   // the baked panel draws it
         const bool vert = st == juce::Slider::LinearVertical;
         const auto r = juce::Rectangle<float>(float(x), float(y), float(w), float(h));
         const float shortSide = vert ? r.getWidth() : r.getHeight();
@@ -420,6 +468,7 @@ public:
                 attachment_ = std::make_unique<juce::ParameterAttachment>(*prm, [this](float x) {
                     on_ = x > 0.5f;
                     repaint();
+                    v_.partChanged();
                 });
                 attachment_->sendInitialUpdate();
                 setTooltip(prm->getName(64));
@@ -427,7 +476,7 @@ public:
         } else if (e.id >= 0) {
             on_ = proc.host().panel_input_value(e.id) > 0.5f;
         } else {
-            on_ = e.style == 1;   // not emulated: shown in its normal position
+            on_ = e.style == 1 || e.style == 4;   // not emulated: shown in its normal position
             setMouseCursor(juce::MouseCursor::NormalCursor);
         }
         if (e.id >= 0 || attachment_) setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -439,13 +488,16 @@ public:
             on_ = !on_;
             v_.processor().host().panel_input(e_.id, on_ ? 1.0f : 0.0f);
             repaint();
+            v_.partChanged();
         }
     }
+    bool isOn() const { return on_; }
     void paint(juce::Graphics& g) override {
+        if (v_.bakedFinish()) return;   // the baked panel draws it
         const float s = v_.pxPerMm();
         auto r = getLocalBounds().toFloat();
         const auto c = r.getCentre();
-        if (e_.style >= 2) {   // a slide switch: a dark slot, the ribbed slider at one end
+        if (e_.style == 2 || e_.style == 3) {   // a slide switch: a dark slot, the ribbed slider at one end
             const bool left = on_ == (e_.style == 2);
             g.setColour(juce::Colour(0xff050505));
             g.fillRoundedRectangle(r, 0.3f * s);
@@ -466,16 +518,18 @@ public:
             }
             return;
         }
-        const bool up = on_ == (e_.style == 1);
-        // the nut and bushing (sized from the element: about 0.6 and 0.37 of its width)
-        const float W = e_.w * s;
+        // a sideways toggle (styles 4, 5) is the upright one turned a quarter clockwise: its up is right
+        const bool side = e_.style >= 4, up = on_ == (e_.style == 1 || e_.style == 4);
+        if (side) g.addTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::halfPi, c.x, c.y));
+        // the nut and bushing (sized from the element: about 0.6 and 0.37 of its short side)
+        const float W = (side ? e_.h : e_.w) * s;
         juce::ColourGradient ng(juce::Colour(0xffc8c8c4), c.x - W * 0.3f, c.y - W * 0.3f, juce::Colour(0xff5a5a58), c.x + W * 0.3f, c.y + W * 0.3f, false);
         g.setGradientFill(ng);
         g.fillEllipse(juce::Rectangle<float>(W * 0.6f, W * 0.6f).withCentre(c));
         g.setColour(juce::Colour(0xff3a3a38));
         g.fillEllipse(juce::Rectangle<float>(W * 0.37f, W * 0.37f).withCentre(c));
         // the bat lever, seen nearly end-on: a short chrome stub up or down
-        const float len = e_.h * 0.4f * s, wid = W * 0.24f;
+        const float len = (side ? e_.w : e_.h) * 0.4f * s, wid = W * 0.24f;
         auto lever = juce::Rectangle<float>(wid, len).withCentre({c.x, up ? c.y - len * 0.45f : c.y + len * 0.45f});
         juce::ColourGradient cg(juce::Colour(0xfff0f0ee), lever.getX(), 0, juce::Colour(0xff7a7a78), lever.getRight(), 0, false);
         g.setGradientFill(cg);
@@ -531,7 +585,9 @@ public:
         wheel_ -= float(n);
         turn(n);
     }
+    int position() const { return pos_; }   // detents turned, clockwise
     void paint(juce::Graphics& g) override {
+        if (v_.bakedFinish()) return;   // the baked panel draws it
         auto r = getLocalBounds().toFloat().reduced(1.0f);
         const float d = std::min(r.getWidth(), r.getHeight()) / 1.1f;   // room for the shadow under it
         r = r.withSizeKeepingCentre(d, d);
@@ -623,6 +679,7 @@ private:
         }
         pos_ += n;
         repaint();
+        v_.partChanged();
     }
     PanelView& v_;
     const E& e_;
@@ -636,6 +693,23 @@ private:
 PanelView::PanelView(Processor& p) : proc_(p), layout_(p.info().panel) {
     setWantsKeyboardFocus(true);
     setOpaque(true);
+    baked_ = juce::SystemStats::getEnvironmentVariable("KIT_PANEL", "baked") != "classic";
+    // KIT_LIGHT tries another light on the baked panel, e.g. "soft=0.9 elevation=40 ambient=0.32": any of
+    // elevation, azimuth (degrees), soft, ambient, direct, ao (mm); see PanelBaker::Light
+    if (baked_) {
+        auto l = baker_.light();
+        for (auto& kv : juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("KIT_LIGHT", {}), " ,;", "")) {
+            const auto k = kv.upToFirstOccurrenceOf("=", false, false).trim();
+            const float v = kv.fromFirstOccurrenceOf("=", false, false).getFloatValue();
+            if (k == "elevation") l.elevation = v;
+            else if (k == "azimuth") l.azimuth = v;
+            else if (k == "soft") l.soft = v;
+            else if (k == "ambient") l.ambient = v;
+            else if (k == "direct") l.direct = v;
+            else if (k == "ao") l.aoMm = v;
+        }
+        baker_.setLight(l);
+    }
     knobLook_ = std::make_unique<KnobLook>();
     faderLook_ = std::make_unique<FaderLook>();
     ledInKey_.assign(layout_.elements.size(), false);
@@ -659,10 +733,14 @@ PanelView::PanelView(Processor& p) : proc_(p), layout_(p.info().panel) {
         } else if (e.kind == E::Pot) {
             auto k = std::make_unique<Knob>(*this, e);
             k->setLookAndFeel(knobLook_.get());
+            k->getProperties().set("baked", baked_);
+            k->addListener(this);
             c = std::move(k);
         } else if (e.kind == E::Fader) {
             auto k = std::make_unique<Fader>(*this, e);
             k->setLookAndFeel(faderLook_.get());
+            k->getProperties().set("baked", baked_);
+            k->addListener(this);
             c = std::move(k);
         } else if (e.kind == E::Switch) {
             c = std::make_unique<Toggle>(*this, e);
@@ -681,7 +759,10 @@ PanelView::PanelView(Processor& p) : proc_(p), layout_(p.info().panel) {
 PanelView::~PanelView() {
     releaseAll();
     for (auto& c : controls_)
-        if (auto* k = dynamic_cast<juce::Slider*>(c.get())) k->setLookAndFeel(nullptr);
+        if (auto* k = dynamic_cast<juce::Slider*>(c.get())) {
+            k->removeListener(this);
+            k->setLookAndFeel(nullptr);
+        }
 }
 
 void PanelView::resized() {
@@ -715,6 +796,7 @@ void PanelView::press(int keyId, bool down) {
     else down_.erase(it);
     proc_.host().panel_key(keyId, down);
     repaint();
+    partChanged();
 }
 
 void PanelView::releaseAll() {
@@ -744,8 +826,10 @@ void PanelView::refresh() {
     PanelState s = proc_.host().panel();
     const bool same = s.valid == state_.valid && s.digits == state_.digits && s.leds == state_.leds && s.alpha == state_.alpha &&
                       s.held == state_.held && s.locked == state_.locked && s.pixels == state_.pixels;
+    const bool parts = s.held != state_.held || s.locked != state_.locked;
     state_ = std::move(s);
     if (!same) repaint();
+    if (parts) partChanged();
 }
 
 void PanelView::focusLost(FocusChangeType) {
@@ -798,9 +882,189 @@ bool PanelView::keyStateChanged(bool) {
 
 // ---- painting ----
 
-void PanelView::paint(juce::Graphics& g) {
+bool PanelView::paintPrinted(juce::Graphics& g, size_t i) {
     const float s = pxPerMm();
     const auto ink = juce::Colour(layout_.ink);
+    const E& e = layout_.elements[i];
+    const auto r = mm(e.x, e.y, e.w, e.h);
+    switch (e.kind) {
+    case E::Frame:
+        if (e.style == 1 || e.style == 2) {   // a filled plate; size = its corner radius in mm (default 0.5)
+            const auto col = argb(e.colour, 0xffb0b0b0);
+            const float rad = (e.size > 0 ? e.size : 0.5f) * s;
+            if (e.style == 2 && !baked_) {   // set into the face: the baked finish lights the step, flat ones draw its shadowed rim
+                g.setColour(col.withMultipliedBrightness(0.75f));
+                g.fillRoundedRectangle(r.expanded(0.4f * s), rad + 0.3f * s);
+            }
+            g.setColour(col);
+            g.fillRoundedRectangle(r, rad);
+        } else if (e.text.empty()) {
+            g.setColour(ink.withAlpha(0.9f));
+            g.drawRoundedRectangle(r, 0.4f * s, std::max(1.0f, 0.32f * s));
+        } else {   // the caption sits in a gap in the top edge
+            auto f = legendFont(e.size > 0 ? e.size : 2.1f, e.font, e.tracking);
+            const auto cap = juce::String::fromUTF8(e.text.c_str());
+            const float tw = juce::GlyphArrangement::getStringWidth(f, cap) + 1.6f * s;
+            const float rad = 0.8f * s, cx = r.getCentreX();
+            juce::Path p;
+            p.startNewSubPath(cx + tw / 2, r.getY());
+            p.lineTo(r.getRight() - rad, r.getY());
+            p.quadraticTo(r.getRight(), r.getY(), r.getRight(), r.getY() + rad);
+            p.lineTo(r.getRight(), r.getBottom() - rad);
+            p.quadraticTo(r.getRight(), r.getBottom(), r.getRight() - rad, r.getBottom());
+            p.lineTo(r.getX() + rad, r.getBottom());
+            p.quadraticTo(r.getX(), r.getBottom(), r.getX(), r.getBottom() - rad);
+            p.lineTo(r.getX(), r.getY() + rad);
+            p.quadraticTo(r.getX(), r.getY(), r.getX() + rad, r.getY());
+            p.lineTo(cx - tw / 2, r.getY());
+            const auto col = argb(e.colour, layout_.ink).withAlpha(0.85f);
+            g.setColour(col);
+            g.strokePath(p, juce::PathStrokeType(std::max(1.0f, 0.25f * s)));
+            g.setFont(f);
+            g.drawText(cap, juce::Rectangle<float>(tw, f.getHeight()).withCentre({cx, r.getY()}), juce::Justification::centred, false);
+        }
+        break;
+    case E::Path:
+        g.setColour(argb(e.colour, layout_.ink));
+        g.fillPath(art_[i], juce::AffineTransform::scale(s));
+        break;
+    case E::Text: {
+        const auto col = argb(e.colour, layout_.ink);
+        g.setColour(col);
+        auto f = legendFont(e.size > 0 ? e.size : 2.1f, e.font, e.tracking);
+        g.setFont(f);
+        const float h = f.getHeight();
+        const float w = 400.0f * s;
+        juce::Rectangle<float> tr;
+        juce::Justification j = juce::Justification::centred;
+        if (e.style == E::Left) tr = {e.x * s, e.y * s - h / 2, w, h}, j = juce::Justification::centredLeft;
+        else if (e.style == E::Right) tr = {e.x * s - w, e.y * s - h / 2, w, h}, j = juce::Justification::centredRight;
+        else tr = {e.x * s - w / 2, e.y * s - h / 2, w, h};
+        g.drawText(juce::String::fromUTF8(e.text.c_str()), tr, j, false);
+        break;
+    }
+    default: return false;
+    }
+    return true;
+}
+
+void PanelView::paintCaps(juce::Graphics& g) {
+    const float s = pxPerMm();
+    for (const E& e : layout_.elements) {
+        if (e.kind != E::Key || e.text.empty()) continue;
+        const bool printed = e.style == E::Printed;
+        const auto r = mm(e.x, e.y, e.w, e.h).reduced(printed ? 0.0f : 0.25f * s);
+        g.setColour(e.style == E::ColourSquare ? juce::Colour(0xff151515) : argb(e.colour, 0xff151515));
+        g.setFont(keyFont(e.size > 0 ? e.size : e.h * (e.style == E::KeypadCream ? 0.58f : 0.35f), e.font));
+        g.drawText(juce::String::fromUTF8(e.text.c_str()), r, juce::Justification::centred, false);
+    }
+}
+
+// The printed artwork and the key legends drawn at the physical scale w x h, then the baker lights it all.
+void PanelView::rebake(int w, int h) {
+    const float sc = float(w) / float(std::max(1, getWidth()));
+    juce::Image print(juce::Image::ARGB, w, h, true), caps(juce::Image::ARGB, w, h, true);
+    {
+        juce::Graphics pg(print);
+        pg.addTransform(juce::AffineTransform::scale(sc));
+        for (size_t i = 0; i < layout_.elements.size(); i++) {
+            if (!paintPrinted(pg, i) && layout_.elements[i].kind == E::Pot) paintDial(pg, layout_.elements[i]);
+        }
+    }
+    {
+        juce::Graphics cg(caps);
+        cg.addTransform(juce::AffineTransform::scale(sc));
+        paintCaps(cg);
+    }
+    auto pixels = [&](const juce::Image& img) {   // JUCE's ARGB: premultiplied 0xAARRGGBB words
+        std::vector<uint32_t> v(size_t(w) * size_t(h));
+        const juce::Image::BitmapData bd(img, juce::Image::BitmapData::readOnly);
+        for (int y = 0; y < h; y++) {
+            const auto* line = bd.getLinePointer(y);
+            for (int x = 0; x < w; x++) v[size_t(y) * size_t(w) + size_t(x)] = reinterpret_cast<const juce::PixelARGB*>(line + x * bd.pixelStride)->getNativeARGB();
+        }
+        return v;
+    };
+    const auto pp = pixels(print), cp = pixels(caps);
+    baker_.bake(layout_, w, h, pp.data(), cp.data());
+    bakedImg_ = juce::Image(juce::Image::ARGB, w, h, false);
+    {
+        juce::Image::BitmapData bd(bakedImg_, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                reinterpret_cast<juce::PixelARGB*>(bd.getLinePointer(y) + x * bd.pixelStride)->setARGB(0xff, uint8_t(baker_.pixels()[size_t(y) * size_t(w) + size_t(x)] >> 16),
+                                                                                                  uint8_t(baker_.pixels()[size_t(y) * size_t(w) + size_t(x)] >> 8),
+                                                                                                  uint8_t(baker_.pixels()[size_t(y) * size_t(w) + size_t(x)]));
+    }
+    syncParts();
+}
+
+PanelBaker::Rect PanelView::syncParts() {
+    if (!baker_.baked()) return {};
+    for (auto& c : controls_) {
+        const int i = int(c->getProperties()["element"]);
+        const E& e = layout_.elements[size_t(i)];
+        float v = 0;
+        if (dynamic_cast<KeyCap*>(c.get())) v = holds(e.id) || lockedIn(e.id) || driverHolds(e.id) ? 1.0f : 0.0f;
+        else if (auto* t = dynamic_cast<Toggle*>(c.get())) v = t->isOn() ? 1.0f : 0.0f;
+        else if (auto* en = dynamic_cast<EncoderKnob*>(c.get())) v = float(en->position()) / 24.0f;
+        else if (auto* sl = dynamic_cast<juce::Slider*>(c.get())) v = float(sl->valueToProportionOfLength(sl->getValue()));
+        baker_.set(i, v);
+    }
+    const auto r = baker_.update();
+    if (r.empty() || !bakedImg_.isValid()) return r;
+    juce::Image::BitmapData bd(bakedImg_, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, juce::Image::BitmapData::writeOnly);
+    const int W = baker_.width();
+    for (int y = r.y0; y < r.y1; y++)
+        for (int x = r.x0; x < r.x1; x++) {
+            const uint32_t p = baker_.pixels()[size_t(y) * size_t(W) + size_t(x)];
+            reinterpret_cast<juce::PixelARGB*>(bd.getLinePointer(y - r.y0) + (x - r.x0) * bd.pixelStride)->setARGB(0xff, uint8_t(p >> 16), uint8_t(p >> 8), uint8_t(p));
+        }
+    return r;
+}
+
+void PanelView::partChanged() {
+    if (!baked_) return;
+    const auto r = syncParts();
+    if (r.empty() || baker_.width() <= 0) return;
+    const float k = float(getWidth()) / float(baker_.width());
+    repaint(juce::Rectangle<float>(float(r.x0) * k, float(r.y0) * k, float(r.x1 - r.x0) * k, float(r.y1 - r.y0) * k).getSmallestIntegerContainer().expanded(1));
+}
+
+void PanelView::paint(juce::Graphics& g) {
+    const float s = pxPerMm();
+    if (baked_) {
+        const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+        const int w = juce::roundToInt(float(getWidth()) * scale), h = juce::roundToInt(float(getHeight()) * scale);
+        if (w > 0 && h > 0 && (!baker_.baked() || w != baker_.width() || h != baker_.height())) rebake(w, h);
+        g.drawImageTransformed(bakedImg_, juce::AffineTransform::scale(float(getWidth()) / float(std::max(1, bakedImg_.getWidth()))));
+        for (size_t i = 0; i < layout_.elements.size(); i++) {   // the live parts
+            const E& e = layout_.elements[i];
+            if (e.kind == E::Led && !ledInKey_[i]) {
+                uint8_t level = ledLevel(e.id);
+                auto col = argb(e.colour, 0xffff2a1a);
+                if (e.colour2 != 0 && e.id >= 0)
+                    if (const uint8_t l2 = ledLevel(e.id + 1); l2 > level) col = argb(e.colour2, 0xff3fbf4a), level = l2;
+                const auto r = mm(e.x, e.y, e.w, e.h);
+                paintLit(g, e.style == E::LedBar ? r : r.withHeight(r.getWidth()), col, level / 255.0f, e.style == E::LedBar);
+            } else if (e.kind == E::Digit) {
+                uint8_t segs = 0;
+                if (state_.valid && e.id >= 0 && e.id < int(state_.digits.size())) segs = state_.digits[size_t(e.id)];
+                paintDigit(g, e, segs);
+            } else if (e.kind == E::Alpha) {
+                paintAlpha(g, e);
+            } else if (e.kind == E::Pixels) {
+                paintPixels(g, e, false);
+            }
+        }
+        if (!state_.valid) {
+            g.setColour(juce::Colours::white.withAlpha(0.55f));
+            g.setFont(juce::FontOptions(14.0f));
+            g.drawText(proc_.host().has_machine() ? "the firmware has stopped" : "no machine: load the ROMs", getLocalBounds().removeFromBottom(int(10 * s)),
+                       juce::Justification::centred);
+        }
+        return;
+    }
     g.fillAll(juce::Colour(0xff0a0a0a));
     auto face = getLocalBounds().toFloat();
     juce::ColourGradient fg(juce::Colour(layout_.face).brighter(0.08f), 0, 0, juce::Colour(layout_.face).darker(0.2f), 0, face.getBottom(), false);
@@ -828,39 +1092,8 @@ void PanelView::paint(juce::Graphics& g) {
             }
             break;
         case E::Frame:
-            if (e.style == 1) {   // a filled plate; size = its corner radius in mm (default 0.5)
-                g.setColour(argb(e.colour, 0xffb0b0b0));
-                g.fillRoundedRectangle(r, (e.size > 0 ? e.size : 0.5f) * s);
-            } else if (e.text.empty()) {
-                g.setColour(ink.withAlpha(0.9f));
-                g.drawRoundedRectangle(r, 0.4f * s, std::max(1.0f, 0.32f * s));
-            } else {   // the caption sits in a gap in the top edge
-                auto f = legendFont(e.size > 0 ? e.size : 2.1f, e.font, e.tracking);
-                const auto cap = juce::String::fromUTF8(e.text.c_str());
-                const float tw = juce::GlyphArrangement::getStringWidth(f, cap) + 1.6f * s;
-                const float rad = 0.8f * s, cx = r.getCentreX();
-                juce::Path p;
-                p.startNewSubPath(cx + tw / 2, r.getY());
-                p.lineTo(r.getRight() - rad, r.getY());
-                p.quadraticTo(r.getRight(), r.getY(), r.getRight(), r.getY() + rad);
-                p.lineTo(r.getRight(), r.getBottom() - rad);
-                p.quadraticTo(r.getRight(), r.getBottom(), r.getRight() - rad, r.getBottom());
-                p.lineTo(r.getX() + rad, r.getBottom());
-                p.quadraticTo(r.getX(), r.getBottom(), r.getX(), r.getBottom() - rad);
-                p.lineTo(r.getX(), r.getY() + rad);
-                p.quadraticTo(r.getX(), r.getY(), r.getX() + rad, r.getY());
-                p.lineTo(cx - tw / 2, r.getY());
-                const auto col = argb(e.colour, layout_.ink).withAlpha(0.85f);
-                g.setColour(col);
-                g.strokePath(p, juce::PathStrokeType(std::max(1.0f, 0.25f * s)));
-                g.setFont(f);
-                g.drawText(cap, juce::Rectangle<float>(tw, f.getHeight()).withCentre({cx, r.getY()}), juce::Justification::centred, false);
-            }
-            break;
         case E::Path:
-            g.setColour(argb(e.colour, layout_.ink));
-            g.fillPath(art_[i], juce::AffineTransform::scale(s));
-            break;
+        case E::Text: paintPrinted(g, i); break;
         case E::Window: {
             const auto tint = argb(e.colour, 0xff2a0a0a);
             const float rad = e.style == 1 ? r.getHeight() / 2 : 0.0f;
@@ -873,21 +1106,6 @@ void PanelView::paint(juce::Graphics& g) {
                 g.setColour(juce::Colours::white.withAlpha(0.035f));
                 g.fillRoundedRectangle(r.withHeight(r.getHeight() * 0.35f), 0.0f);
             }
-            break;
-        }
-        case E::Text: {
-            const auto col = argb(e.colour, layout_.ink);
-            g.setColour(col);
-            auto f = legendFont(e.size > 0 ? e.size : 2.1f, e.font, e.tracking);
-            g.setFont(f);
-            const float h = f.getHeight();
-            const float w = 400.0f * s;
-            juce::Rectangle<float> tr;
-            juce::Justification j = juce::Justification::centred;
-            if (e.style == E::Left) tr = {e.x * s, e.y * s - h / 2, w, h}, j = juce::Justification::centredLeft;
-            else if (e.style == E::Right) tr = {e.x * s - w, e.y * s - h / 2, w, h}, j = juce::Justification::centredRight;
-            else tr = {e.x * s - w / 2, e.y * s - h / 2, w, h};
-            g.drawText(juce::String::fromUTF8(e.text.c_str()), tr, j, false);
             break;
         }
         case E::Led:
@@ -913,12 +1131,14 @@ void PanelView::paint(juce::Graphics& g) {
     }
 }
 
-void PanelView::paintPixels(juce::Graphics& g, const E& e) {
+void PanelView::paintPixels(juce::Graphics& g, const E& e, bool fillGlass) {
     const auto r = mm(e.x, e.y, e.w, e.h);
     const auto glass = argb(uint32_t(e.style), 0xff9ccc3c);
-    juce::ColourGradient gg(glass.brighter(0.12f), r.getX(), r.getY(), glass.darker(0.18f), r.getX(), r.getBottom(), false);
-    g.setGradientFill(gg);
-    g.fillRect(r);
+    if (fillGlass) {   // (the baked finish lights its own glass, set back in the cutout)
+        juce::ColourGradient gg(glass.brighter(0.12f), r.getX(), r.getY(), glass.darker(0.18f), r.getX(), r.getBottom(), false);
+        g.setGradientFill(gg);
+        g.fillRect(r);
+    }
     const int W = layout_.pixel_w, H = layout_.pixel_h;
     if (!state_.valid || W <= 0 || H <= 0 || state_.pixels.size() < size_t(W) * size_t(H)) return;
     // Every dot on its own, with a gap round it both ways, as on the glass (`size`: a dot's share of its pitch,
