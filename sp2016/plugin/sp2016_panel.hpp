@@ -41,16 +41,16 @@ inline kit::PanelLayout sp2016_layout() {
     L.height = 88.9f;
     L.face = 0xff0e0e0e;
     L.ink = 0xffe6e6e0;
-    L.legend_weight = 700;
+    L.legend_face = kit::Grotesque, L.legend_weight = 700;   // Helvetica: the section heads bold, SIGNAL PROCESSOR regular
     L.leds = NumSpLeds;
     L.alpha = kDisplayRoom;
     L.inputs = {{InputAdjust, "Adjust/select", 0.0f, 1.0f, 0.5f}};
     L.notes = "The control keys, slider and display follow the owner's manual; the unit's own control processor is not "
               "emulated. The status legends are drawn as lamps beside their names. Power and MONITOR are drawn only.";
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
-    auto text = [&](float x, float y, const char* s, float size = 2.3f, int just = E::Centre) {
+    auto text = [&](float x, float y, const char* s, float size = 2.3f, int just = E::Centre, int font = 0) {
         E e;
-        e.kind = E::Text, e.x = x, e.y = y, e.text = s, e.size = size, e.style = just;
+        e.kind = E::Text, e.x = x, e.y = y, e.text = s, e.size = size, e.style = just, e.font = font;
         add(e);
     };
     auto frame = [&](float x0, float y0, float x1, float y1, const char* caption) {
@@ -177,7 +177,7 @@ inline kit::PanelLayout sp2016_layout() {
     text(390.3f, 49.2f, "ADJUST/SELECT", 2.2f);
     rule(360.0f, 377.0f, 49.2f), rule(403.5f, 420.5f, 49.2f);
     led(364.6f, 57.4f, LedMinus), led(415.6f, 57.4f, LedPlus);
-    text(364.6f, 54.2f, "-", 2.4f), text(415.6f, 54.2f, "+", 2.4f);
+    text(364.6f, 54.2f, "\xe2\x88\x92", 2.4f), text(415.6f, 54.2f, "+", 2.4f);
     {
         // the slider's printed scale: ticks growing towards each end
         std::string d;
@@ -198,9 +198,9 @@ inline kit::PanelLayout sp2016_layout() {
     }
 
     // the badge (no maker's name) and power
-    text(436.0f, 39.0f, "SIGNAL", 4.0f, E::Left);
-    text(436.0f, 45.0f, "PROCESSOR", 4.0f, E::Left);
-    text(436.0f, 51.6f, "MODEL SP 2016", 2.7f, E::Left);
+    text(436.0f, 39.0f, "SIGNAL", 4.0f, E::Left, kit::lettering(kit::Grotesque, 400));
+    text(436.0f, 45.0f, "PROCESSOR", 4.0f, E::Left, kit::lettering(kit::Grotesque, 400));
+    text(436.0f, 51.6f, "MODEL SP 2016", 2.7f, E::Left, kit::lettering(kit::Grotesque, 400));
     text(436.0f, 57.0f, "POWER", 2.2f, E::Left);
     {
         E p;

@@ -41,6 +41,8 @@ inline kit::PanelLayout dn780_layout() {
     L.height = 88.9f;
     L.face = 0xffcfcfcb;   // brushed aluminium
     L.ink = 0xff161616;
+    L.legend_face = kit::Grotesque, L.legend_weight = 400;   // Helvetica; the key caps' white legends bold
+    L.key_lettering = kit::lettering(kit::Grotesque, 700);
     L.leds = NumDnLeds;
     L.digits = 16;
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
@@ -131,7 +133,7 @@ inline kit::PanelLayout dn780_layout() {
     hole(31.5f, 11.9f, 1), hole(451.1f, 12.3f, 1), hole(31.3f, 76.4f, 1), hole(451.3f, 76.1f, 1), hole(229.7f, 76.4f, 1);
 
     // the model legend (the maker's name and logo to its left are left off)
-    text(231.8f, 8.0f, "DN 780   DIGITAL REVERBERATOR / PROCESSOR", 2.6f);
+    text(231.8f, 8.0f, "DN 780   DIGITAL REVERBERATOR / PROCESSOR", 3.1f);
 
     // printed frames: the outer one, AUDIO, the display and keys, MEMORY; all four corners ~4.1 mm in
     // both photos (fitted on the diagonals)
@@ -262,17 +264,20 @@ inline kit::PanelLayout dn780_layout() {
     rframe(453.1f + kCardGap, 13.3f + kCardGap, 480.9f - kCardGap, 72.7f - kCardGap, 6.0f - kCardGap, {}, card);
     hline(460.1f, 473.9f, 21.75f, card);   // SOFTWARE and NOTE are underlined
     text(467.0f, 17.4f, "SERIES 2.0", 1.9f, E::Centre, card);
-    text(467.0f, 20.3f, "SOFTWARE", 1.9f, E::Centre, card);
+    text(467.0f, 20.3f, "SOFTWARE", 1.95f, E::Centre, card);
     const char* lines[] = {"01-05 Halls",     "06-10 Plates",    "11-15 Chambers", "16-20 Rooms",          "21-25 Spare",
                            "26 \xe2\x80\x94 Alive", "27 \xe2\x80\x94 Non Lin", "28 \xe2\x80\x94 Reverse", "29 \xe2\x80\x94 Spare",
                            "30 \xe2\x80\x94 Spare", "31 \xe2\x80\x94 Delay", "32 \xe2\x80\x94 ADT",   "33 \xe2\x80\x94 Multitap Echo",
                            "34 \xe2\x80\x94 S.O.S.*", "35 \xe2\x80\x94 Infinite Room*", "36-39 Spare", "40-89 User Mem."};
-    for (int i = 0; i < 17; i++) text(456.1f, 23.3f + 2.27f * float(i), lines[i], 1.5f, E::Left, card);
-    text(467.0f, 62.3f, "NOTE", 1.6f, E::Centre, card);
+    for (int i = 0; i < 17; i++) text(456.1f, 23.3f + 2.27f * float(i), lines[i], 1.7f, E::Left, card);
+    text(467.0f, 62.3f, "NOTE", 1.8f, E::Centre, card);
     hline(464.0f, 470.0f, 63.45f, card);
-    text(456.1f, 65.1f, "(1) \xe2\x80\x94 *Use 'Level'", 1.5f, E::Left, card);
-    text(456.1f, 67.3f, "(2) \xe2\x80\x94 Press 0,0 For", 1.5f, E::Left, card);
-    text(462.6f, 69.4f, "Mem. No.", 1.5f, E::Left, card);
+    text(456.1f, 65.1f, "(1) \xe2\x80\x94 *Use 'Level'", 1.6f, E::Left, card);
+    text(456.1f, 67.3f, "(2) \xe2\x80\x94 Press 0,0 For", 1.6f, E::Left, card);
+    text(462.6f, 69.4f, "Mem. No.", 1.6f, E::Left, card);
+
+    for (auto& e : L.elements)   // the card is typed in a bold sans
+        if (e.kind == E::Text && e.colour == card) e.font = kit::lettering(kit::Grotesque, 700);
 
     L.notes = "The keys go to the unit's own firmware (keyboard chip and interrupt, as on the unit): select a "
               "parameter and step it with DOWN / UP; type a memory number on the keypad; STO then a number "

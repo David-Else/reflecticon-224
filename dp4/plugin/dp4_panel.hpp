@@ -67,6 +67,7 @@ inline kit::PanelLayout dp4_layout() {
     L.height = 88.9f;
     L.face = kFace;
     L.ink = kWhite;
+    L.legend_face = kit::Grotesque, L.legend_weight = 400;   // Helvetica, lower case
     L.leds = kLeds;
     L.digits = kDigits;
     L.alpha = kLcd;
@@ -192,7 +193,7 @@ inline kit::PanelLayout dp4_layout() {
                  dot(213.5f + h, 12.35f, h) + bar(213.5f + h, 12.35f, 221.1f, 12.35f, t),
              kWhite);
     }
-    text(229.1f, 11.4f, "parallel effects processor", kWhite, 4.4f, E::Left);
+    text(229.1f, 11.4f, "parallel effects processor", kWhite, 4.4f, E::Left), L.elements.back().font = kit::lettering(kit::Grotesque, 700);   // bold on the unit
 
     // the display window: the two red digits (the configuration or preset number; the right one's point is MIDI)
     // and the 2 x 16 LCD, lit: bright characters on olive glass
@@ -215,7 +216,7 @@ inline kit::PanelLayout dp4_layout() {
         add(w);
         for (int line = 0; line < 2; line++) {
             E a;
-            a.kind = E::Alpha, a.x = 243.6f, a.y = 27.0f + 6.0f * float(line), a.w = 55.6f, a.h = 4.9f;
+            a.kind = E::Alpha, a.x = 243.6f, a.y = 27.0f + 6.0f * float(line), a.w = 55.6f, a.h = 4.9f, a.style = E::AlphaLcd;
             a.id = 16 * line, a.count = 16, a.colour = 0xffdbf03d;
             add(a);
         }

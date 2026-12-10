@@ -40,6 +40,8 @@ inline kit::PanelLayout qrs_layout() {
     L.height = 88.9f;
     L.face = 0xff1d2032;   // the dark blue-black face
     L.ink = 0xffe6e6e0;
+    L.legend_face = kit::Extended, L.legend_weight = 800;   // bold extended grotesque capitals; the key caps bold Helvetica
+    L.key_lettering = kit::lettering(kit::Grotesque, 700);
     L.leds = NumQrsLeds;
     L.digits = NumQrsDigits;
     L.inputs = {{kKnobInput, "Knob", 0.0f, 1.0f, 0.5f}};
@@ -132,8 +134,8 @@ inline kit::PanelLayout qrs_layout() {
     const char* lunit[4] = {"ms", "db", "ms", "db"};
     const char* llab[4] = {"DELAY", "LEVEL", "DELAY", "LEVEL"};
     for (int r = 0; r < 4; r++) {
-        key(159.0f, row[r], 1 + 2 * r, "-", "");
-        key(174.7f, row[r], 2 + 2 * r, "+", "");
+        key(159.0f, row[r], 1 + 2 * r, "\xe2\x88\x92", ""), L.elements.back().size = 8.0f;   // a long minus, half the cap wide
+        key(174.7f, row[r], 2 + 2 * r, "+", ""), L.elements.back().size = 8.0f;
         window(184.4f, win[r] - 4.6f, 213.4f, win[r] + 4.6f);
         text(189.0f, win[r] + 0.8f, lunit[r], 1.7f);
         for (int d = 0; d < 3; d++) digit(196.6f + 7.0f * d, win[r], 3 * r + d);
@@ -147,8 +149,8 @@ inline kit::PanelLayout qrs_layout() {
         for (int d = 0; d < 3; d++) digit(273.5f + 7.0f * d, win[r], 12 + 3 * r + d);
         text(294.6f, win[r] + 0.8f, runit[r], 1.7f);
         if (*rlab[r]) text(282.1f, win[r] + 6.7f, rlab[r], 1.8f);
-        key(309.4f, row[r], 9 + 2 * r, "-", "");
-        key(325.5f, row[r], 10 + 2 * r, "+", "");
+        key(309.4f, row[r], 9 + 2 * r, "\xe2\x88\x92", ""), L.elements.back().size = 8.0f;
+        key(325.5f, row[r], 10 + 2 * r, "+", ""), L.elements.back().size = 8.0f;
     }
     // the central knob, assigned to the last parameter touched
     {
@@ -156,7 +158,7 @@ inline kit::PanelLayout qrs_layout() {
         plate.kind = E::Window;
         plate.x = 224.1f, plate.y = 12.4f, plate.w = 35.5f, plate.h = 58.4f, plate.colour = 0xff3a3d48;
         add(plate);
-        text(229.0f, 29.6f, "-", 3.0f), text(254.0f, 29.6f, "+", 3.0f);
+        text(229.0f, 29.6f, "\xe2\x88\x92", 3.0f), text(254.0f, 29.6f, "+", 3.0f);
         E k;
         k.kind = E::Pot;
         k.x = 241.7f - 11.8f, k.y = 41.8f - 11.8f, k.w = k.h = 23.6f, k.id = kKnobInput, k.style = E::Dial300;

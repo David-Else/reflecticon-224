@@ -296,15 +296,18 @@ inline kit::PanelLayout h949_layout() {
     kit::PanelLayout L;
     L.width = 483.0f, L.height = 88.9f;
     L.face = 0xff17181a, L.ink = 0xffe4e4de;
-    L.legend_weight = 700;   // the panel's lettering is a bold extended sans; Futura Bold is the nearest
+    L.legend_face = kit::Extended, L.legend_weight = 800;   // heavy, squarish extended capitals (Eurostile Bold Extended style)
     L.leds = NumLeds, L.digits = 4;
     const uint32_t red = 0xffe8402c, green = 0xff3fbf4a, yellow = 0xffe8c43a;
     const uint32_t printRed = 0xffd8452e, printGreen = 0xff2f9a5a;   // the red and green printing
-    auto text = [&](float x, float y, const char* t, float size, int style = E::Centre, uint32_t colour = 0) {
+    auto text = [&](float x, float y, const char* t, float size, int style = E::Centre, uint32_t colour = 0, int font = 0) {
         E e;
-        e.kind = E::Text, e.x = x, e.y = y, e.text = t, e.size = size, e.style = style, e.colour = colour;
+        e.kind = E::Text, e.x = x, e.y = y, e.text = t, e.size = size, e.style = style, e.colour = colour, e.font = font;
         L.elements.push_back(e);
     };
+    // the small labels (the knobs' ends, the function names, FUNCTION / ALGORITHM SELECT, REMOTE) are a narrow
+    // bold grotesque on the unit, not the extended capitals: Nimbus Sans Narrow Bold, at the photo's word widths
+    const int narrow = kit::lettering(kit::Condensed, 700);
     auto shape = [&](const Pen& p, uint32_t colour = 0) {
         if (p.d.empty()) return;
         E e;
@@ -325,7 +328,7 @@ inline kit::PanelLayout h949_layout() {
         shape(p);
     };
     // a bracket with its caption in a gap of the line at yLine, its ends at yEnd (below: under a row of
-    // keys; above: over a pair of knobs); tw = the caption's width (Futura Bold at that size)
+    // keys; above: over a pair of knobs); tw = the caption's width (Archivo Expanded ExtraBold at that size)
     auto bracket = [&](float x0, float x1, float yEnd, float yLine, const char* caption, float size, float tw, uint32_t colour = 0) {
         const float m = (x0 + x1) / 2, g = tw / 2 + 0.9f, t = 0.45f, r = 0.9f;
         line({{x0, yEnd}, {x0, yLine, r}, {m - g, yLine}}, t, colour);
@@ -415,7 +418,7 @@ inline kit::PanelLayout h949_layout() {
     {
         const float a = 2.57f;   // MAX: a tick at the end of the travel, about 5 o'clock
         line({{88.6f + std::sin(a) * 12.2f, 38.0f - std::cos(a) * 12.2f}, {88.6f + std::sin(a) * 14.0f, 38.0f - std::cos(a) * 14.0f}}, 0.4f);
-        text(101.1f, 51.5f, "MAX", 1.8f);
+        text(101.1f, 51.5f, "MAX", 1.8f, E::Centre, 0, narrow);
     }
     key(KeyRepeat, 108.2f, 24.2f, 9.9f, 5.9f);
     line({{108.2f, 32.2f}, {108.2f, 29.8f}}, 0.4f);   // the arrow up to it, then REPEAT downwards
@@ -430,8 +433,8 @@ inline kit::PanelLayout h949_layout() {
     // FEEDBACK: LEVEL MAIN / DLY ONLY, EQ LOW / HIGH
     outline(122.5f, 10.0f, 114.5f, 44.2f);
     text(179.8f, 15.7f, "FEEDBACK", 2.7f);
-    bracket(141.5f, 167.5f, 23.6f, 20.1f, "LEVEL", 2.3f, 9.06f);
-    bracket(192.5f, 218.0f, 23.6f, 20.1f, "EQ", 2.3f, 4.52f);
+    bracket(141.5f, 167.5f, 23.6f, 20.1f, "LEVEL", 2.3f, 13.87f);
+    bracket(192.5f, 218.0f, 23.6f, 20.1f, "EQ", 2.3f, 6.29f);
     const float fx[4] = {141.5f, 167.3f, 192.3f, 218.0f};
     const char* const fl[4] = {"MAIN", "DLY ONLY", "LOW", "HIGH"};
     const char* const fp[4] = {"fbMain", "fbDelayOnly", "eqLow", "eqHigh"};
@@ -441,8 +444,8 @@ inline kit::PanelLayout h949_layout() {
         pot(fp[k], cx, cy, 13.5f);
         for (float a : {-2.566f, 2.566f})   // ticks at the ends of the travel
             line({{cx + std::sin(a) * 7.0f, cy - std::cos(a) * 7.0f}, {cx + std::sin(a) * 9.9f, cy - std::cos(a) * 9.9f}}, 0.45f);
-        text(cx - 4.6f, 49.3f, k < 2 ? "OFF" : "CUT", 1.8f, E::Right);
-        text(cx + 5.2f, 49.3f, k < 2 ? "MAX" : "BOOST", 1.8f, E::Left);
+        text(cx - 4.6f, 49.3f, k < 2 ? "OFF" : "CUT", 1.8f, E::Right, 0, narrow);
+        text(cx + 5.2f, 49.3f, k < 2 ? "MAX" : "BOOST", 1.8f, E::Left, 0, narrow);
     }
 
     // PITCH RATIO display, MANUAL, CONTROL MODE: one outline
@@ -476,7 +479,7 @@ inline kit::PanelLayout h949_layout() {
         text(419.8f, y, cm[k], 1.9f, E::Left);
     }
     const char* const rem[6] = {"R", "E", "M", "O", "T", "E"};
-    for (int k = 0; k < 6; k++) text(406.2f, 26.0f + 3.05f * float(k), rem[k], 1.6f, E::Centre, printGreen);
+    for (int k = 0; k < 6; k++) text(406.2f, 26.0f + 3.05f * float(k), rem[k], 1.6f, E::Centre, printGreen, narrow);
 
     // the lower row
     const float by = 70.5f, above = 63.8f;
@@ -489,13 +492,13 @@ inline kit::PanelLayout h949_layout() {
         key(KeyDelayOnly1 + k, dx[k], by);
         text(dx[k], above, ms[k], 2.0f);
     }
-    bracket(91.0f, 176.0f, 78.0f, 82.7f, "DELAY ONLY OUTPUT (M SEC)", 2.0f, 41.4f);
+    bracket(91.0f, 176.0f, 78.0f, 82.7f, "DELAY ONLY OUTPUT (M SEC)", 2.0f, 56.44f);
     screw(185.0f, 71.2f, 3.6f);
     key(KeyFunctionSelect, 199.0f, by);
     pulse(193.8f, 197.5f, 61.6f, 64.4f, printRed);
     pulse(200.8f, 203.8f, 61.1f, 64.4f, printGreen);
-    text(199.0f, 76.5f, "FUNCTION", 1.9f);
-    text(199.0f, 79.8f, "SELECT", 1.9f);
+    text(199.0f, 76.5f, "FUNCTION", 2.1f, E::Centre, 0, narrow);
+    text(199.0f, 79.8f, "SELECT", 2.1f, E::Centre, 0, narrow);
     // The four function switches: the upper (green) names act with FUNCTION SELECT out, the lower (red)
     // ones with it in; one red / green LED each.
     const float fnx[4] = {220.8f, 236.0f, 250.3f, 265.3f};
@@ -503,10 +506,10 @@ inline kit::PanelLayout h949_layout() {
     for (int k = 0; k < 4; k++) {
         key(KeyFunction1 + k, fnx[k], by);
         led(led_fn_red(k), fnx[k], 58.5f, red, 4.4f, E::LedClear, green);
-        text(fnx[k], 63.5f, up[k], 1.65f, E::Centre, printGreen);
+        text(fnx[k], 63.5f, up[k], 2.05f, E::Centre, printGreen, narrow);
     }
-    text(fnx[0], 75.9f, "NORM", 1.65f, E::Centre, printRed);
-    text(fnx[1], 75.9f, "EXTEND", 1.65f, E::Centre, printRed);
+    text(fnx[0], 75.9f, "NORM", 1.5f, E::Centre, printRed, narrow);
+    text(fnx[1], 75.9f, "EXTEND", 1.5f, E::Centre, printRed, narrow);
     {
         const float x = fnx[2], y = 76.2f;   // sharp
         line({{x - 0.35f, y - 1.4f}, {x - 0.55f, y + 1.4f}}, 0.3f, printRed);
@@ -521,22 +524,22 @@ inline kit::PanelLayout h949_layout() {
         p.poly({{x - 0.8f, y - 0.2f}, {x + 0.15f, y - 0.6f}, {x + 0.75f, y - 0.25f}, {x + 0.6f, y + 0.3f}, {x - 0.8f, y + 1.15f}});
         shape(p, printRed);
     }
-    bracket(215.5f, 240.7f, 77.6f, 81.1f, "PC", 1.8f, 3.19f, printRed);
-    bracket(245.5f, 270.2f, 77.6f, 81.1f, "\xc2\xb5PC", 1.8f, 4.77f, printRed);
+    bracket(215.5f, 240.7f, 77.6f, 81.1f, "PC", 1.8f, 4.73f, printRed);
+    bracket(245.5f, 270.2f, 77.6f, 81.1f, "\xc2\xb5PC", 1.8f, 6.72f, printRed);
     key(KeyAlgorithm, 286.9f, by);
     pulse(281.5f, 285.0f, 62.0f, 64.6f, 0);
     pulse(288.2f, 292.0f, 61.0f, 64.6f, 0);
     text(290.1f, 63.0f, "2", 1.3f);
-    text(286.8f, 76.3f, "ALGORITHM", 1.9f);
-    text(286.8f, 79.8f, "SELECT", 1.9f);
+    text(286.8f, 76.3f, "ALGORITHM", 2.1f, E::Centre, 0, narrow);
+    text(286.8f, 79.8f, "SELECT", 2.1f, E::Centre, 0, narrow);
     screw(301.0f, 70.8f, 3.6f);
     const float mx[6] = {314.5f, 329.5f, 344.7f, 359.7f, 374.5f, 389.3f};
     for (int k = 0; k < 6; k++) {
         key(KeyMain1 + k, mx[k], by);
         text(mx[k], above, ms[k], 2.0f);
     }
-    bracket(309.3f, 349.7f, 74.0f, 76.8f, "DELAY MODE ONLY", 1.8f, 24.59f);
-    bracket(309.3f, 394.2f, 79.3f, 82.9f, "MAIN OUTPUT (M SEC)", 2.0f, 31.86f);
+    bracket(309.3f, 349.7f, 74.0f, 76.8f, "DELAY MODE ONLY", 1.8f, 33.16f);
+    bracket(309.3f, 394.2f, 79.3f, 82.9f, "MAIN OUTPUT (M SEC)", 2.0f, 42.05f);
     screw(418.0f, 71.5f, 3.6f);
 
     // POWER, drawn only (the plugin is on): a bat toggle thrown to ON

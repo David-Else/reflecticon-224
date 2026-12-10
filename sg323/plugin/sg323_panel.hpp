@@ -30,10 +30,11 @@ inline kit::PanelLayout sg323_layout() {
     L.height = 88.9f;
     L.face = 0xff50524e;   // the grey-green anodised face
     L.ink = 0xffe8e8e2;
+    L.legend_face = kit::Grotesque, L.legend_weight = 400;   // Helvetica Regular, the knob labels lower case
     L.leds = NumSgLeds;
     L.digits = 7;
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
-    auto text = [&](float x, float y, const char* s, float size = 2.4f, int just = E::Centre) {
+    auto text = [&](float x, float y, const char* s, float size = 2.5f, int just = E::Centre) {
         E e;
         e.kind = E::Text;
         e.x = x, e.y = y, e.text = s, e.size = size, e.style = just;
@@ -89,8 +90,8 @@ inline kit::PanelLayout sg323_layout() {
     hole(32.8f, 7.6f, 1), hole(449.7f, 7.6f, 1), hole(31.7f, 78.7f, 1), hole(449.7f, 78.0f, 1);
 
     // the model legend (the maker's name above it is left off)
-    text(31.3f, 27.8f, "STARGATE 323", 2.6f, E::Left);
-    text(31.3f, 33.0f, "DIGITAL REVERBERATOR", 2.6f, E::Left);
+    text(31.3f, 28.2f, "STARGATE 323", 3.1f, E::Left);
+    text(31.3f, 33.7f, "DIGITAL REVERBERATOR", 3.1f, E::Left);
 
     // the display window: smoked glass with round ends, the red filters behind it
     window(101.6f, 13.1f, 432.7f, 36.5f, 0xff141617, 1);
@@ -105,11 +106,11 @@ inline kit::PanelLayout sg323_layout() {
     digit(331.7f, 4), digit(342.0f, 5), digit(352.3f, 6);
 
     // level meter
-    text(161.7f, 17.5f, "level", 2.2f);
+    text(161.7f, 17.5f, "level", 2.5f);
     const float lx[NumLevelLeds] = {125.7f, 136.1f, 146.4f, 156.7f, 166.7f, 177.0f, 186.8f, 196.7f};
-    const char* ln[NumLevelLeds] = {"- 36", "- 30", "- 24", "- 18", "- 12", "- 6", "- 3", "0"};
+    const char* ln[NumLevelLeds] = {"\xe2\x88\x92 36", "\xe2\x88\x92 30", "\xe2\x88\x92 24", "\xe2\x88\x92 18", "\xe2\x88\x92 12", "\xe2\x88\x92 6", "\xe2\x88\x92 3", "0"};
     for (int i = 0; i < NumLevelLeds; i++) {
-        text(lx[i], 22.7f, ln[i], 1.7f);
+        text(lx[i], 22.7f, ln[i], 1.8f);
         led(lx[i], 28.4f, LedLevel0 + i);
     }
     text(213.1f, 22.5f, "dB", 2.2f);
@@ -122,7 +123,7 @@ inline kit::PanelLayout sg323_layout() {
     }
 
     // override
-    text(391.2f, 21.9f, "override", 2.2f);
+    text(391.2f, 21.9f, "override", 2.5f);
     led(375.9f, 27.3f, LedMute), led(391.2f, 27.3f, LedDry), led(406.5f, 27.3f, LedClear);
 
     // the bracket over the controls
@@ -157,14 +158,14 @@ inline kit::PanelLayout sg323_layout() {
 
     text(246.3f, 44.6f, "room");
     pot(246.5f, 63.4f, 18.5f, "room", red);
-    text(234.9f, 74.7f, "-", 2.4f), text(258.3f, 74.7f, "+", 2.4f);
+    text(234.9f, 74.7f, "\xe2\x88\x92", 2.4f), text(258.3f, 74.7f, "+", 2.4f);
     text(294.2f, 44.6f, "pre delay");
     pot(294.0f, 63.4f, 18.5f, "predelay", red);
-    text(282.6f, 74.7f, "-", 2.4f), text(305.3f, 74.7f, "+", 2.4f);
+    text(282.6f, 74.7f, "\xe2\x88\x92", 2.4f), text(305.3f, 74.7f, "+", 2.4f);
     text(342.4f, 44.6f, "decay");
     text(342.4f, 48.5f, "time");
     pot(342.3f, 63.4f, 18.5f, "decay", red);
-    text(330.6f, 74.7f, "-", 2.4f), text(354.2f, 74.7f, "+", 2.4f);
+    text(330.6f, 74.7f, "\xe2\x88\x92", 2.4f), text(354.2f, 74.7f, "+", 2.4f);
 
     // the override keys and power
     text(376.3f, 44.6f, "input"), text(376.3f, 48.5f, "mute");

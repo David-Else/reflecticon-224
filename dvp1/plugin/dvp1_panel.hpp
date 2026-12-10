@@ -54,7 +54,7 @@ inline kit::PanelLayout dvp1_layout() {
     L.face = 0xff1e2025;   // charcoal with a faint blue cast (photos)
     L.ink = 0xfff0f0ec;
     L.legend_weight = 700;   // the legends are a bold grotesque (Helvetica Bold in the photos)
-    L.legend_face = 1;
+    L.legend_face = kit::Grotesque;
     L.leds = NumLeds;
     L.digits = 6;
     constexpr uint32_t kRed = 0xffff2a1a;

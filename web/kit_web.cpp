@@ -50,6 +50,21 @@ std::string q(const std::string& s) {   // a JSON string
     }
     return o + "\"";
 }
+// raw bytes as a JSON string, one character per byte (a byte above 0x7f as \u00XX), so the page's charCodeAt
+// reads each byte back: the alpha displays' characters are the codes the unit's display was sent, not UTF-8 (an LCD's
+// 0xDF degree sign, 0xFF full cell)
+std::string q_bytes(const std::string& s) {
+    std::string o = "\"";
+    for (unsigned char c : s) {
+        if (c == '"' || c == '\\') o += '\\', o += char(c);
+        else if (c < 0x20 || c >= 0x80) {
+            char b[8];
+            std::snprintf(b, sizeof b, "\\u%04x", c);
+            o += b;
+        } else o += char(c);
+    }
+    return o + "\"";
+}
 std::string num(double v) {
     char b[32];
     std::snprintf(b, sizeof b, "%.9g", v);
@@ -191,14 +206,15 @@ EMSCRIPTEN_KEEPALIVE const char* kw_presets() {
 }
 
 // ---- hardware panel (core/panel.hpp) ----
-// {width, height, face, ink, leds, digits, alpha, notes, inputs:[{id,name,min,max,def}],
-//  elements:[{k, x, y, w, h, id, param, text, colour, colour2, size, style, count, hotkey}]}; colours as ARGB
+// {width, height, face, ink, weight, lettering, keyLettering, tracking, leds, digits, alpha, notes, inputs:[{id,name,min,max,def}],
+//  elements:[{k, x, y, w, h, id, param, text, colour, colour2, size, style, count, hotkey, font, tracking}]}; colours as ARGB
 // numbers; empty elements = no hardware panel
 EMSCRIPTEN_KEEPALIVE const char* kw_panel_layout() {
     static std::string o;
     const kit::PanelLayout& L = kw_machine_type().info.panel;
     static const char* kinds[] = {"frame", "window", "text", "key", "led", "digit", "alpha", "pot", "switch", "hole", "path", "fader", "pixels", "encoder"};
     o = "{\"width\":" + num(L.width) + ",\"height\":" + num(L.height) + ",\"face\":" + num(L.face) + ",\"ink\":" + num(L.ink) + ",\"weight\":" + num(L.legend_weight) + ",\"lettering\":" + num(L.legend_face) +
+        ",\"keyLettering\":" + num(L.key_lettering) + ",\"tracking\":" + num(L.legend_tracking) +
         ",\"leds\":" + num(L.leds) + ",\"digits\":" + num(L.digits) + ",\"alpha\":" + num(L.alpha) + ",\"notes\":" + q(L.notes) +
         ",\"inputs\":[";
     for (size_t k = 0; k < L.inputs.size(); k++) {
@@ -212,7 +228,7 @@ EMSCRIPTEN_KEEPALIVE const char* kw_panel_layout() {
         o += (k ? "," : "") + std::string("{\"k\":\"") + kinds[e.kind] + "\",\"x\":" + num(e.x) + ",\"y\":" + num(e.y) +
              ",\"w\":" + num(e.w) + ",\"h\":" + num(e.h) + ",\"id\":" + num(e.id) + ",\"param\":" + q(e.param) +
              ",\"text\":" + q(e.text) + ",\"colour\":" + num(e.colour) + ",\"colour2\":" + num(e.colour2) + ",\"size\":" + num(e.size) + ",\"style\":" + num(e.style) +
-             ",\"count\":" + num(e.count) + ",\"hotkey\":" + q(e.hotkey) + "}";
+             ",\"count\":" + num(e.count) + ",\"hotkey\":" + q(e.hotkey) + ",\"font\":" + num(e.font) + ",\"tracking\":" + num(e.tracking) + "}";
     }
     return (o += "]}").c_str();
 }
@@ -234,7 +250,7 @@ EMSCRIPTEN_KEEPALIVE const char* kw_panel() {
         return r + "]";
     };
     o = std::string("{\"valid\":") + (p.valid ? "true" : "false") + ",\"digits\":" + ints(p.digits) + ",\"leds\":" + ints(p.leds) +
-        ",\"alpha\":" + q(p.alpha) + ",\"held\":" + ints(p.held) + ",\"locked\":" + ints(p.locked) + ",\"adopt\":[";
+        ",\"alpha\":" + q_bytes(p.alpha) + ",\"held\":" + ints(p.held) + ",\"locked\":" + ints(p.locked) + ",\"adopt\":[";
     for (size_t i = 0; i < p.adopt.size(); i++) o += (i ? "," : "") + (std::isnan(p.adopt[i]) ? std::string("null") : num(p.adopt[i]));
     return (o += "],\"serial\":" + std::to_string(p.adopt_serial) + "}").c_str();
 }

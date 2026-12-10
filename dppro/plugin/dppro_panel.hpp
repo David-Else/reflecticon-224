@@ -59,6 +59,7 @@ inline kit::PanelLayout dppro_layout() {
     L.height = 44.45f;
     L.face = kFace;
     L.ink = kGrey;
+    L.legend_face = kit::Grotesque, L.legend_weight = 400;   // Helvetica, lower case
     L.leds = kLeds;
     L.digits = kDigits;
     L.alpha = kLcd;

@@ -77,7 +77,7 @@ inline kit::PanelLayout sst282_layout() {
     L.height = 132.5f;
     L.face = 0xff151515;   // black brushed anodising
     L.ink = 0xffe6e2d2;    // the cream legends
-    L.legend_weight = 700;
+    L.legend_face = kit::Grotesque, L.legend_weight = 700;   // Helvetica bold capitals
     L.leds = NumSstLeds;
     L.inputs.push_back(kit::PanelInput{kEchoPotInput, "Echo delay pot", 1.0f, 255.0f, 100.0f});
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
@@ -86,6 +86,11 @@ inline kit::PanelLayout sst282_layout() {
         e.kind = E::Text;
         e.x = x, e.y = y, e.text = s, e.size = size, e.style = just;
         add(e);
+    };
+    // the section heads are letter-spaced on the unit (about 15 % wider than the same letters set solid)
+    auto head = [&](float x, float y, const char* s, float size = 3.1f) {
+        text(x, y, s, size);
+        L.elements.back().tracking = 0.1f;
     };
     auto hole = [&](float cx, float cy, int style) {
         E e;
@@ -225,16 +230,16 @@ inline kit::PanelLayout sst282_layout() {
     };
     const std::initializer_list<Num> zeroTen = {{-6.8f, 12.7f, "0"}, {-13.8f, -0.5f, "2"}, {-6.9f, -11.8f, "4"},
                                                 {7.0f, -11.8f, "6"},  {13.8f, -0.5f, "8"},  {6.8f, 12.7f, "10"}};
-    text(58.3f, 41.2f, "INPUT LEVEL");
+    head(58.3f, 41.2f, "INPUT LEVEL");
     pot(56.0f, 58.8f, 20.0f, "inputLevel", -1, black);
-    scale(56.0f, 58.8f, zeroTen, 2.3f);
-    text(100.4f, 38.2f, "EQUALIZATION");
+    scale(56.0f, 58.8f, zeroTen, 2.0f);
+    head(100.4f, 38.2f, "EQUALIZATION");
     text(85.8f, 43.4f, "LF CUT"), text(113.1f, 43.4f, "HF CUT");
     const std::initializer_list<Num> cut = {{-5.6f, -11.0f, "7"}, {5.6f, -11.0f, "5"}, {10.1f, 0.0f, "3"}, {-5.9f, 10.0f, "10"}, {5.9f, 10.0f, "0dB"}};
     pot(87.2f, 59.5f, 15.0f, "lfCut", -1, black);
-    scale(87.2f, 59.5f, cut, 2.2f);
+    scale(87.2f, 59.5f, cut, 2.0f);
     pot(113.4f, 59.5f, 15.0f, "hfCut", -1, black);
-    scale(113.4f, 59.5f, cut, 2.2f);
+    scale(113.4f, 59.5f, cut, 2.0f);
 
     // ---- direct and the audition delay mixer (attenuator scales in dB) ----
     const std::initializer_list<Num> atten = {{-4.4f, -16.3f, "9"}, {-13.1f, -10.5f, "12"}, {11.0f, -12.2f, "6"}, {-16.6f, 4.1f, "18"},
@@ -245,10 +250,10 @@ inline kit::PanelLayout sst282_layout() {
     for (int i = 0; i < 5; i++) {
         text(kx[i], 38.2f, klabel[i]);
         pot(kx[i], 59.5f, 20.0f, kparam[i], -1, blue);
-        scale(kx[i], 59.5f, atten, 2.5f);
+        scale(kx[i], 59.5f, atten, 2.7f);
     }
     poly({141.3f, 31.8f, 153.9f, 31.8f, 153.9f, 34.6f});   // the DIRECT path mark over its legend
-    text(254.3f, 34.3f, "AUDITION DELAY MIXER");
+    head(254.3f, 34.3f, "AUDITION DELAY MIXER");
     poly({194.1f, 36.0f, 194.1f, 34.0f, 223.4f, 34.0f});
     poly({285.4f, 34.0f, 315.2f, 34.0f, 315.2f, 36.1f});
 
@@ -264,7 +269,7 @@ inline kit::PanelLayout sst282_layout() {
     text(407.9f, 36.1f, "REVERB/ECHO");
     text(407.6f, 41.2f, "FEEDBACK");
     pot(407.4f, 59.1f, 20.0f, "feedback", -1, red);
-    scale(407.4f, 59.1f, zeroTen, 2.3f);
+    scale(407.4f, 59.1f, zeroTen, 2.0f);
 
     // ---- the model legend (the maker's name above it is left off) and the peak meter ----
     text(37.3f, 94.2f, "SPACE STATION", 4.5f, E::Left);
@@ -279,7 +284,7 @@ inline kit::PanelLayout sst282_layout() {
     text(75.7f, 123.3f, "PEAK LEVEL-dB");
 
     // ---- the audition delay programs: the row button and the eight interlocked buttons ----
-    text(222.4f, 88.9f, "AUDITION DELAY PROGRAMS");
+    head(222.4f, 88.9f, "AUDITION DELAY PROGRAMS");
     poly({140.6f, 103.4f, 140.6f, 99.1f, 148.7f, 99.1f});
     step(150.0f, 160.8f, 152.7f, 158.2f, 101.1f, 99.1f);
     key(139.3f, 109.8f, 14.0f, 6.9f, KeyRow, capProgram, "r");
@@ -303,8 +308,8 @@ inline kit::PanelLayout sst282_layout() {
     text(259.4f, 128.4f, "SPACE REPEATS", 3.2f);
 
     // ---- reverb program (one button: LONG out, MEDIUM in) and push to set ----
-    text(304.8f, 89.3f, "REVERB");
-    text(304.5f, 94.6f, "PROGRAM");
+    head(304.8f, 89.3f, "REVERB");
+    head(304.5f, 94.6f, "PROGRAM");
     text(304.7f, 101.7f, "LONG", 3.0f);
     key(304.8f, 110.3f, 14.7f, 7.9f, KeyDecayA, capRed, "l");
     text(304.7f, 122.4f, "MEDIUM", 3.0f);
@@ -318,13 +323,13 @@ inline kit::PanelLayout sst282_layout() {
         const float ex[10] = {380.3f, 373.5f, 372.2f, 377.3f, 386.1f, 395.6f, 404.4f, 405.7f, 401.5f, 396.6f};
         const float ey[10] = {113.7f, 106.5f, 95.8f, 87.2f, 82.7f, 84.0f, 91.2f, 100.9f, 110.6f, 113.7f};
         const char* en[10] = {"0", "30", "60", "90", "120", "150", "180", "210", "240", "255"};
-        for (int i = 0; i < 10; i++) text(ex[i], ey[i], en[i], 2.3f);
+        for (int i = 0; i < 10; i++) text(ex[i], ey[i], en[i], 2.0f);
     }
     text(388.8f, 122.3f, "ECHO DELAY TIME (ms)", 3.2f);
     text(387.9f, 126.5f, "(ECHO MODE ONLY)", 2.3f);
 
     // ---- power ----
-    text(430.9f, 100.2f, "POWER");
+    head(430.9f, 100.2f, "POWER");
     key(431.2f, 111.2f, 16.9f, 7.7f, -1, capPower, "");
     led(412.0f, 115.9f, -1, 0xffff3424, 7.8f, 2.4f);   // the pilot lamp
 

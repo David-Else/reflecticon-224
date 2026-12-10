@@ -18,10 +18,11 @@ mkdir -p "$dest"
 cp LICENSE "$dest/LICENSE"
 # each folder, and what "../(../)dir/file" paths in its files name (a path that names no folder at
 # the root, or one without a LICENSE*, adds nothing)
-dirs=$(for d in "$@"; do
+# (shared/fonts always: every plugin carries the panel fonts, shared/fonts/README.md)
+dirs=$({ echo shared/fonts; for d in "$@"; do
     echo "$d"
     git grep -ohE '"(\.\./)+[^"]+/[^"/]+"' -- "$d" | sed -E 's|^"(\.\./)+||; s|/[^/]*"$||'
-done | sort -u)
+done; } | sort -u)
 git ls-files -- $dirs | while IFS= read -r f; do
     case "${f##*/}" in
         LICENSE*) mkdir -p "$dest/${f%/*}"; cp "$f" "$dest/$f" ;;

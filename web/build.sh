@@ -11,7 +11,8 @@ set -e
 cd "$(dirname "$0")"
 ROOT=..
 OUT=page/machines
-mkdir -p $OUT build
+mkdir -p $OUT build page/fonts
+F=$ROOT/shared/fonts; cp $F/Jost-*.ttf $F/NimbusSans-Regular.ttf $F/NimbusSans-Bold.ttf $F/ArchivoExpanded-*.ttf $F/NimbusSansNarrow-Bold.ttf page/fonts/   # the panel lettering (style.css), as the plugins carry it
 FLAGS="-std=c++20 -O3 -ffp-contract=off -Wall -I$ROOT/shared/core"
 LINK="-sMODULARIZE=1 -sEXPORT_ES6=1 -sSINGLE_FILE=1 -sENVIRONMENT=web,worker,worklet,node -sALLOW_MEMORY_GROWTH=1 \
   -sSTACK_SIZE=1048576 -sINCOMING_MODULE_JS_API=print,printErr \

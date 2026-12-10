@@ -84,6 +84,7 @@ inline kit::PanelLayout dp2_layout() {
     L.height = 44.45f;
     L.face = kFace;
     L.ink = kWhite;
+    L.legend_face = kit::Grotesque, L.legend_weight = 400;   // Helvetica, lower case
     L.leds = kLeds;
     L.digits = kDigits;
     L.alpha = kLcd;
@@ -174,9 +175,9 @@ inline kit::PanelLayout dp2_layout() {
                  bar(53.4f, foot, 63.7f, foot, t),
              kName);
     }
-    text(67.0f, 4.8f, "parallel", 2.9f, E::Left);
-    text(67.0f, 8.8f, "effects", 2.9f, E::Left);
-    text(67.0f, 12.8f, "processor", 2.9f, E::Left);
+    text(67.0f, 4.8f, "parallel", 2.9f, E::Left), L.elements.back().font = kit::lettering(kit::Grotesque, 700);   // bold on the unit
+    text(67.0f, 8.8f, "effects", 2.9f, E::Left), L.elements.back().font = kit::lettering(kit::Grotesque, 700);
+    text(67.0f, 12.8f, "processor", 2.9f, E::Left), L.elements.back().font = kit::lettering(kit::Grotesque, 700);
 
     // the power switch: a square push button, and its "on" (pushed in: a low box) and "off" (out: a tall box) marks
     // (artwork)
@@ -248,7 +249,7 @@ inline kit::PanelLayout dp2_layout() {
         add(w);
         for (int line = 0; line < 2; line++) {
             E a;
-            a.kind = E::Alpha, a.x = 212.4f, a.y = 17.4f + 6.7f * float(line), a.w = 55.9f, a.h = 5.0f;
+            a.kind = E::Alpha, a.x = 212.4f, a.y = 17.4f + 6.7f * float(line), a.w = 55.9f, a.h = 5.0f, a.style = E::AlphaLcd;
             a.id = 16 * line, a.count = 16, a.colour = 0xff1c240a;
             add(a);
         }

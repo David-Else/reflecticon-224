@@ -57,6 +57,7 @@ inline kit::PanelLayout dre2000_layout() {
     L.height = 328.0f;
     L.face = 0xffd4d4d1;   // the silver case
     L.ink = 0xff333333;
+    L.legend_face = kit::Grotesque, L.legend_weight = 400;   // Helvetica Regular
     L.px_per_mm = 2.3f;
     L.leds = NumDreLeds;
     L.digits = 7;
@@ -110,12 +111,12 @@ inline kit::PanelLayout dre2000_layout() {
     };
     // a caption over a group: a printed bracket (a rule with its ends turned down) broken by the caption
     auto bracket = [&](float x0, float x1, float y, const char* cap) {
-        const float capH = 2.0f, em = capH / 0.76f;
-        // the caption's width from Futura Medium's capital advances (em), generously
-        static const float adv[26] = {0.70f, 0.58f, 0.74f, 0.74f, 0.53f, 0.49f, 0.80f, 0.72f, 0.25f, 0.40f, 0.62f, 0.45f, 0.90f,
-                                      0.76f, 0.84f, 0.56f, 0.84f, 0.58f, 0.50f, 0.45f, 0.70f, 0.66f, 0.95f, 0.62f, 0.60f, 0.55f};
+        const float capH = 2.7f, em = capH / 0.729f;   // the remote's legends are large (both reference remotes)
+        // the caption's width from Nimbus Sans Regular's capital advances (em; shared/fonts)
+        static const float adv[26] = {0.667f, 0.667f, 0.722f, 0.722f, 0.667f, 0.611f, 0.778f, 0.722f, 0.278f, 0.500f, 0.667f, 0.556f, 0.833f,
+                                      0.722f, 0.778f, 0.667f, 0.778f, 0.722f, 0.667f, 0.611f, 0.722f, 0.667f, 0.944f, 0.667f, 0.667f, 0.611f};
         float tw = 0;
-        for (const char* c = cap; *c; c++) tw += (*c >= 'A' && *c <= 'Z' ? adv[*c - 'A'] : 0.30f) * em;
+        for (const char* c = cap; *c; c++) tw += (*c >= 'A' && *c <= 'Z' ? adv[*c - 'A'] : 0.278f) * em;
         const float cx = (x0 + x1) / 2, gap = tw / 2 + 1.5f, t = 0.3f, drop = 2.4f;
         std::string d;
         rect(d, x0, y - t / 2, cx - gap, y + t / 2);
@@ -204,11 +205,11 @@ inline kit::PanelLayout dre2000_layout() {
     const char* hr[4] = {"30", "20", "10", "0dB"};
     for (int k = 0; k < 4; k++) {
         led(19.6f + 17.1f * k, 51.0f, -1);
-        text(19.6f + 17.1f * k, 57.0f, hr[k], 1.9f, E::Centre, white);
+        text(19.6f + 17.1f * k, 57.0f, hr[k], 2.3f, E::Centre, white);
     }
-    text(136.6f, 57.0f, "BUZZER", 1.9f, E::Right);
+    text(136.6f, 57.0f, "BUZZER", 2.2f, E::Right);
     plate(138.1f, 45.0f, 15.2f, 14.5f, dark);
-    text(145.7f, 57.0f, "ON/OFF", 1.9f, E::Centre, white);
+    text(145.7f, 57.0f, "ON/OFF", 2.0f, E::Centre, white);
     key(138.1f, 45.0f, 15.2f, 14.5f, 0x01);
     led(141.1f, 48.2f, LedBuzzer);
 
@@ -220,7 +221,7 @@ inline kit::PanelLayout dre2000_layout() {
         for (int k = 0; k < 8; k++) {
             const float x = (k < 4 ? xl : xr) + kp * float(k & 3);
             plate(x, y, kw, kh, dark);
-            text(x + 1.3f, y + kh - 2.2f, legends[k], 2.0f, E::Left, white);
+            text(x + 1.3f, y + kh - 2.4f, legends[k], 2.8f, E::Left, white);
             key(x, y, kw, kh, (k < 4 ? idL : idR) + (k & 3));
             led(x + 3.0f, y + 3.2f, (k < 4 ? ledL : ledR) + (k & 3));
         }
@@ -249,16 +250,16 @@ inline kit::PanelLayout dre2000_layout() {
         plate(mods[k], wy + 1.5f, 14.8f, 17.4f, 0xff1c1616, 0.3f);
         digit(mods[k] + 2.4f, wy + 3.2f, k);
     }
-    text(45.3f, wy + wh - 1.7f, "SEC", 1.5f, E::Right, white);
-    text(152.1f, wy + wh - 1.7f, "m SEC", 1.5f, E::Right, white);
+    text(45.3f, wy + wh - 1.9f, "SEC", 1.9f, E::Right, white);
+    text(152.1f, wy + wh - 1.9f, "m SEC", 1.9f, E::Right, white);
 
     // ---- the function keys: REVERB TIME, then five two-colour keys (the blue half names the
     // reverb programs' setting, the green half the echo and delay programs'; one key, one byte) ----
     const float fy = 148.0f, fh = 21.2f, half = fh / 2;
     plate(14.0f, fy, 32.1f, fh, blue);
-    text(15.8f, fy + 14.6f, "REVERB", 2.1f, E::Left, white);
-    text(15.8f, fy + 17.6f, "TIME", 2.1f, E::Left, white);
-    text(44.4f, fy + 15.4f, "0-9.9", 1.6f, E::Right, white);
+    text(15.8f, fy + 14.2f, "REVERB", 2.7f, E::Left, white);
+    text(15.8f, fy + 17.6f, "TIME", 2.7f, E::Left, white);
+    text(44.4f, fy + 15.4f, "0-9.9", 2.0f, E::Right, white);
     key(14.0f, fy, 32.1f, fh, 0x30);
     led(17.0f, fy + 3.0f, LedBlue);
     const float fx[5] = {48.8f, 69.8f, 91.6f, 112.6f, 133.6f}, fw = 19.3f;
@@ -275,11 +276,11 @@ inline kit::PanelLayout dre2000_layout() {
             rect(d, x, fy + half - 1.0f, x + fw, fy + half);
             path(d, x, fy + half - 1.0f, x + fw, fy + half, blue);
         }
-        text(x + 4.6f, fy + 2.7f, topr[k], 1.6f, E::Left, white);
-        text(x + 1.6f, fy + 8.2f, top[k], 2.1f, E::Left, white);
+        text(x + 4.6f, fy + 2.7f, topr[k], 2.0f, E::Left, white);
+        text(x + 1.6f, fy + 7.9f, top[k], 2.7f, E::Left, white);
         if (low[k][0]) {
-            text(x + 4.6f, fy + half + 2.7f, lowr[k], 1.6f, E::Left, white);
-            text(x + 1.6f, fy + half + 8.2f, low[k], 2.1f, E::Left, white);
+            text(x + 4.6f, fy + half + 2.7f, lowr[k], 2.0f, E::Left, white);
+            text(x + 1.6f, fy + half + 7.9f, low[k], 2.7f, E::Left, white);
         }
         key(x, fy, fw, half, 0x31 + k);
         led(x + 2.6f, fy + 2.7f, LedBlue + 1 + k);
@@ -296,10 +297,10 @@ inline kit::PanelLayout dre2000_layout() {
         const float x = rev ? 14.0f : 34.6f, y = row[k & 3];
         plate(x, y, pw, ph, rev ? blue : green);
         if (rev) {
-            text(x + 1.6f, y + 12.4f, letters[k], 3.4f, E::Left, white);
-            text(x + 1.6f, y + 16.7f, "REVERB", 2.0f, E::Left, white);
+            text(x + 1.6f, y + 11.9f, letters[k], 4.2f, E::Left, white);
+            text(x + 1.6f, y + 16.5f, "REVERB", 2.8f, E::Left, white);
         } else {
-            text(x + 1.8f, y + 16.4f, greens[k & 3], 2.0f, E::Left, white);
+            text(x + 1.8f, y + 16.2f, greens[k & 3], 2.8f, E::Left, white);
         }
         key(x, y, pw, ph, 0x40 + k);
         led(x + 3.0f, y + 3.0f, LedProgram + k);
@@ -312,20 +313,20 @@ inline kit::PanelLayout dre2000_layout() {
         key(x, y, w, ph, id, hotkey);
     };
     const float c0 = 69.8f, c1 = 91.6f, c2 = 112.6f, c3 = 133.6f, cw = 19.3f;
-    plain(c0, row[0], cw, orange, "WRITE", 2.4f, 0x36);
-    plain(c0, row[1], cw, grey, "READ", 2.4f, 0x37);
-    plain(c0, row[3], cw, grey, "UP", 2.4f, 0x70, "UP");
-    plain(c0, row[4], cw, grey, "DOWN", 2.4f, 0x71, "DOWN");
+    plain(c0, row[0], cw, orange, "WRITE", 3.2f, 0x36);
+    plain(c0, row[1], cw, grey, "READ", 3.2f, 0x37);
+    plain(c0, row[3], cw, grey, "UP", 3.2f, 0x70, "UP");
+    plain(c0, row[4], cw, grey, "DOWN", 3.2f, 0x71, "DOWN");
     const char* pad = "789456123";
     static const char* labs[10] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
     for (int k = 0; k < 9; k++) {
         const int n = pad[k] - '0';
         const float x = k % 3 == 0 ? c1 : k % 3 == 1 ? c2 : c3;
-        plain(x, row[k / 3], cw, grey, labs[n], 4.6f, 0x50 + n, labs[n]);
+        plain(x, row[k / 3], cw, grey, labs[n], 5.2f, 0x50 + n, labs[n]);
     }
-    plain(c1, row[3], c3 - c1 - 1.7f, grey, "0", 4.6f, 0x50, "0");
-    plain(c3, row[3], cw, grey, ".", 4.6f, 0x5A, ".");
-    plain(c1, row[4], c3 + cw - c1, orange, "ENTER", 2.6f, 0x3F, "\\r");
+    plain(c1, row[3], c3 - c1 - 1.7f, grey, "0", 5.2f, 0x50, "0");
+    plain(c3, row[3], cw, grey, ".", 5.2f, 0x5A, ".");
+    plain(c1, row[4], c3 + cw - c1, orange, "ENTER", 3.5f, 0x3F, "\\r");
     return L;
 }
 

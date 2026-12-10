@@ -40,7 +40,9 @@ public:
     uint8_t ledLevel(int ledId) const;
     Processor& processor() { return proc_; }
     const PanelLayout& layout() const { return layout_; }
-    juce::Font legendFont(float capMm, bool printed = true) const;   // printed: the layout's legend weight; else key caps
+    // the lettering at a cap height (mm): code = kit::lettering(face, weight), 0 = the layout's printed legends' / key caps'
+    juce::Font legendFont(float capMm, int code = 0, float tracking = 0) const;   // tracking: em, added to the layout's
+    juce::Font keyFont(float capMm, int code = 0) const;
 
 private:
     void paintDigit(juce::Graphics&, const PanelElement&, uint8_t segs);

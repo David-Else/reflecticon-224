@@ -159,10 +159,15 @@ file(GLOB LEXPLUG_CATALOGS CONFIGURE_DEPENDS
     ${LEXPLUG_WEB_DIR}/catalogs/*.json
     ${CMAKE_CURRENT_SOURCE_DIR}/catalogs-extra/*.json
     ${CMAKE_CURRENT_SOURCE_DIR}/catalogs-extra/stored/*.stored.json)
+# The panel lettering's faces (shared/fonts/README.md): Nimbus Sans for the
+# remotes' Helvetica, Nimbus Roman Bold Italic for the 224's "Digital Reverb".
+set(LEXPLUG_FONT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../shared/fonts)
 juce_add_binary_data(lexplug_data
     HEADER_NAME LexplugData.h
     NAMESPACE LexplugData
-    SOURCES ${LEXPLUG_CATALOGS} ${LEXPLUG_WEB_DIR}/param_help.json)
+    SOURCES ${LEXPLUG_CATALOGS} ${LEXPLUG_WEB_DIR}/param_help.json
+        ${LEXPLUG_FONT_DIR}/NimbusSans-Regular.ttf ${LEXPLUG_FONT_DIR}/NimbusSans-Bold.ttf
+        ${LEXPLUG_FONT_DIR}/NimbusSans-Italic.ttf ${LEXPLUG_FONT_DIR}/NimbusRoman-BoldItalic.ttf)
 
 # The catalog model, share links, tooltips and saved state (JUCE-free).
 add_library(lexplug_model STATIC

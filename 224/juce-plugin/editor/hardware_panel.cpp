@@ -1,9 +1,11 @@
 #include "hardware_panel.hpp"
+#include "LexplugData.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <map>
 
 namespace lexui {
 
@@ -89,15 +91,40 @@ const Colour kLedRed{0xffff2a1c}, kSegRed{0xffff2f38}, kLarcRed{0xffff3255};
 
 // ---------------------------------------------------------------------------
 // Fonts. The legends are Helvetica on all three remotes; the 224's "Digital
-// Reverb" is a Times-style italic. `cap` is the cap height in pixels.
+// Reverb" is a Times-style italic. `cap` is the cap height in pixels. The
+// faces are the plugin's own (shared/fonts/README.md), so every platform draws
+// the same letters: Nimbus Sans (Regular, Bold, Italic) for Helvetica, Nimbus
+// Roman Bold Italic for Times. The em is a point height, cap / the face's cap
+// height, and ligatures are off (the panels were lettered without them).
 // ---------------------------------------------------------------------------
-// (JUCE's height is ascent + descent: Helvetica Neue's cap height is 0.613
-// of that, Times New Roman's 0.598.)
-juce::Font sans(float cap, const char *style = "Medium") {
-    return juce::Font(juce::FontOptions().withName("Helvetica Neue").withStyle(style).withHeight(cap / 0.613f));
+// The loaded faces are freed when JUCE shuts down (DeletedAtShutdown), not at
+// static destruction, after JUCE's own statics have gone (a typeface's
+// destructor takes a lock of JUCE's).
+struct LoadedFaces : juce::DeletedAtShutdown {
+    std::map<const char *, juce::Typeface::Ptr> faces;
+    ~LoadedFaces() override { instance() = nullptr; }
+    static LoadedFaces *&instance() {
+        static LoadedFaces *p = nullptr;
+        return p;
+    }
+};
+juce::Font bundled(const char *data, int size, float capRatio, float cap) {
+    auto *&loaded = LoadedFaces::instance();   // message thread only
+    if (loaded == nullptr) loaded = new LoadedFaces();
+    auto &tf = loaded->faces[data];
+    if (tf == nullptr) tf = juce::Typeface::createSystemTypefaceFor(data, size_t(size));
+    return juce::Font(juce::FontOptions(tf).withPointHeight(cap / capRatio).withFeatureDisabled(juce::FontFeatureTag("liga")));
+}
+// style: "Bold", "Italic", or the regular weight ("Roman"; Helvetica's Medium
+// has no cut here and is drawn regular)
+juce::Font sans(float cap, const char *style = "Roman") {
+    using namespace LexplugData;
+    if (std::strcmp(style, "Bold") == 0) return bundled(NimbusSansBold_ttf, NimbusSansBold_ttfSize, 0.729f, cap);
+    if (std::strcmp(style, "Italic") == 0) return bundled(NimbusSansItalic_ttf, NimbusSansItalic_ttfSize, 0.729f, cap);
+    return bundled(NimbusSansRegular_ttf, NimbusSansRegular_ttfSize, 0.729f, cap);
 }
 juce::Font serifItalic(float cap) {
-    return juce::Font(juce::FontOptions().withName("Times New Roman").withStyle("Bold Italic").withHeight(cap / 0.598f));
+    return bundled(LexplugData::NimbusRomanBoldItalic_ttf, LexplugData::NimbusRomanBoldItalic_ttfSize, 0.669f, cap);
 }
 
 void text(Graphics &g, const juce::String &s, Rectangle<float> r, const juce::Font &f, juce::Justification j = juce::Justification::centred) {
@@ -514,7 +541,7 @@ private:
         if (legend_.isNotEmpty()) {
             g.setColour(slate ? Colour(0xffd6dde0) : Colour(0xff26241f));
             const float cap = legendCap_ > 0 ? legendCap_ : 2.6f;
-            const auto f = sans(cap * s, slate ? "Medium" : "Medium");
+            const auto f = sans(cap * s, "Bold");   // the LARC's key legends are heavier than the panel's
             text(g, legend_, top.translated(0, -0.1f * s), f);
         }
         if (latched_) {
@@ -939,7 +966,8 @@ void HardwarePanel::paintHead(Graphics &g, bool x) {
         const float w2 = juce::GlyphArrangement::getStringWidth(italic, "Digital Reverb");
         const auto line = F(kWinX + kWinW - (w1 + w2) / s - 2.0f, 7.0f, (w1 + w2) / s + 2.0f, 10.0f);
         text(g, "224X", line.withWidth(w1), bold, juce::Justification::centredLeft);
-        text(g, "Digital Reverb", line.withTrimmedLeft(w1 + 2.0f * s), italic, juce::Justification::centredLeft);
+        // (a millimetre spare on the right: drawText drops a last glyph that overhangs its box by a rounding error)
+        text(g, "Digital Reverb", line.withTrimmedLeft(w1 + 2.0f * s).withWidth(w2 + 1.0f * s), italic, juce::Justification::centredLeft);
     } else {
         text(g, "224", F(kWinX - 0.6f, 4.0f, 40, 12.0f), sans(8.9f * s, "Bold"), juce::Justification::centredLeft);
         text(g, "Digital Reverb", F(70.0f, 4.6f, kWinX + kWinW + 3.0f - 70.0f, 12.0f), serifItalic(6.7f * s),

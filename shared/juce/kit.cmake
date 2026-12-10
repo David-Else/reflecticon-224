@@ -61,6 +61,14 @@ function(add_machine_plugin target)
         MICROPHONE_PERMISSION_TEXT "The effect processes the audio input."
         COPY_PLUGIN_AFTER_BUILD FALSE)
     kit_sign_bundles(${target})
+    if(NOT TARGET kit_fonts)   # the panel lettering's faces (shared/fonts/README.md), once for every machine
+        set(kit_font_files)
+        foreach(f Jost-Medium Jost-SemiBold Jost-Bold NimbusSans-Regular NimbusSans-Bold ArchivoExpanded-Bold ArchivoExpanded-ExtraBold NimbusSansNarrow-Bold)
+            list(APPEND kit_font_files ${KIT_JUCE_DIR}/../fonts/${f}.ttf)
+        endforeach()
+        juce_add_binary_data(kit_fonts HEADER_NAME KitFonts.h NAMESPACE KitFonts SOURCES ${kit_font_files})
+        set_target_properties(kit_fonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    endif()
     target_sources(${target} PRIVATE
         ${KIT_JUCE_DIR}/kit_processor.cpp
         ${KIT_JUCE_DIR}/kit_editor.cpp
@@ -74,7 +82,7 @@ function(add_machine_plugin target)
             JUCE_VST3_CAN_REPLACE_VST2=0
             JUCE_STANDALONE_PLUGIN_AUTO_OPEN_AUDIO_INPUT=1)
     target_link_libraries(${target}
-        PRIVATE juce::juce_audio_utils ${A_LINK}
+        PRIVATE juce::juce_audio_utils kit_fonts ${A_LINK}
         PUBLIC juce::juce_recommended_config_flags)
 
     juce_add_console_app(${target}_editor_shot PRODUCT_NAME "${target}_editor_shot")

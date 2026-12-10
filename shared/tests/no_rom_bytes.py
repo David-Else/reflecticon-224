@@ -10,6 +10,7 @@ Run from the repository root. With no folders: every kit machine's folder (one w
 plugin/), ensoniq/ (the cores the DP/4 and DP/2 share), shared/ and web/. Only files git tracks are
 read, so build output does not count. Runs on every pull request (.github/workflows/checks.yml).
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -24,6 +25,18 @@ ALLOW = {
     "dppro/core/musashi/m68kcpu.c": "Musashi's shift and rotate masks (Karl Stenerud, MIT licence)",
     "dppro/core/musashi/softfloat/softfloat-macros": "SoftFloat's leading-zero count table (John R. Hauser, its own licence)",
 }
+
+# The panel fonts (shared/fonts) are binary: one passes when its SHA1 is in shared/fonts/README.md's table, next to
+# the URL it was downloaded from.
+FONTS = "shared/fonts/"
+
+
+def listed_font(path):
+    if not (path.startswith(FONTS) and path.endswith(".ttf")):
+        return False
+    readme = open(FONTS + "README.md", encoding="utf-8").read()
+    return hashlib.sha1(open(path, "rb").read()).hexdigest() in readme
+
 
 LONG_HEX = re.compile(r"[0-9a-fA-F]{65,}")
 BYTE_RUN = re.compile(r"(?:\b0x[0-9a-fA-F]{1,2}\b\s*,\s*){32,}")
@@ -62,7 +75,9 @@ def main():
             if not os.path.isfile(p):
                 continue
             why = check(p)
-            if why and p in ALLOW:
+            if why and listed_font(p):
+                print("%s: %s; allowed: a font listed with its source and SHA1 in %sREADME.md" % (p, why, FONTS))
+            elif why and p in ALLOW:
                 used.add(p)
                 print("%s: %s; allowed: %s" % (p, why, ALLOW[p]))
             elif why:

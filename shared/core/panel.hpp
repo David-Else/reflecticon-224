@@ -29,6 +29,18 @@
 
 namespace kit {
 
+// The faces the panel lettering is drawn in, bundled with the plugins and the web page (shared/fonts/README.md),
+// each matched to the units' photos at equal cap height.
+enum LegendFace {
+    Geometric = 0,   // Futura (Jost: 500, 600, 700): the AMS units
+    Grotesque = 1,   // Helvetica (Nimbus Sans: 400, 700): most units
+    Extended = 2,    // Eurostile / Helvetica Extended Bold (Archivo Expanded: 700, 800): the H949, the QRS heads
+    Condensed = 3,   // Helvetica Narrow Bold (Nimbus Sans Narrow: 700): the H949's small labels
+};
+// A lettering: a face and a CSS weight (400 regular .. 800 extra bold); the face's nearest cut is drawn,
+// the heavier one on a tie. For PanelElement::font and PanelLayout::key_lettering.
+constexpr int lettering(int face, int weight) { return face * 1000 + weight; }
+
 struct PanelElement {
     enum Kind {
         Frame,    // a printed outline (rounded rectangle), `text` = caption in a gap in its top edge
@@ -48,8 +60,11 @@ struct PanelElement {
         Digit,    // a 7-segment digit: `id` = index into PanelState::digits, `style` = DigitStyle,
                   // `size` = segment width in units of a 12 x 18 cell (0 = 1.55)
         Alpha,    // alphanumeric characters: `id` = first index into PanelState::alpha, `count` chars.
-                  // `style` 1: each cell has a decimal point, lit by a '.' after its character (the '.'
-                  // takes no cell; PanelLayout::alpha then counts the string's room, dots included)
+                  // `style` AlphaDots: each cell has a decimal point, lit by a '.' after its character (the '.'
+                  // takes no cell; PanelLayout::alpha then counts the string's room, dots included).
+                  // `style` AlphaLcd: a character LCD's 5 x 8 dot cells, the string's bytes as the
+                  // controller's codes (HD44780 style: ASCII with upper and lower case, 0x5C a yen sign,
+                  // 0x7E / 0x7F arrows, 0xDF a degree sign, 0xFF a full cell); else 14 segments, upper case
         Pot,      // a knob: `param` (host parameter) or `id` (PanelInput), `text` = dial numerals, or
                   // "low|high" for a label at each end, `size` = their cap height (0 = 2.2 mm), `style` =
                   // DialStyle (with PotStyle bits), `colour` = a coloured cap on a black knurled skirt (0 = the chrome knob)
@@ -77,6 +92,7 @@ struct PanelElement {
                         EncoderSpun = 4,     // a spun-aluminium cap on a dark knurled skirt, no pointer (the DP/4's Data Entry)
                         EncoderFlat = 8 };   // a smooth flat cap (`colour`) on a ribbed skirt, no pointer (the DP/2's data entry)
     enum LedStyle { LedRound = 0, LedBar = 1, LedClear = 2 };   // LedClear: round, its lens clear (grey when unlit)
+    enum AlphaStyle { AlphaDots = 1, AlphaLcd = 2 };   // bits
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
     enum DialStyle { DialTop = 0, Dial300 = 1,     // DialTop: 0 near 12 o'clock over 288 degrees (the AMS
                      DialMask = 3 };               // knobs); Dial300: the usual pot, 7 to 5 o'clock
@@ -94,6 +110,10 @@ struct PanelElement {
     int style = 0;
     int count = 1;
     std::string hotkey;    // e.g. "1", "#", "\\r" (return), "UP" (arrow), "DOWN"
+    int font = 0;          // Text, Frame captions, Key legends, Pot numerals: lettering(face, weight); 0 = the
+                           // layout's (legend_face at legend_weight; on a key, key_lettering)
+    float tracking = 0;    // Text, Frame captions, Pot numerals: extra space after each letter (em), on top of
+                           // the layout's legend_tracking
 };
 
 // A pot or switch the firmware reads that is not a host parameter (e.g. the RMX16's pots).
@@ -108,8 +128,10 @@ struct PanelLayout {
     uint32_t face = 0xff141414;    // panel colour
     uint32_t ink = 0xffd8d8d0;     // printed legends and frames
     float px_per_mm = 0;           // the editor's scale for this panel at its natural size (0 = the kit's 2.4)
-    int legend_weight = 500;       // the printed legends' font weight (CSS: 500 medium, 700 bold); key caps stay medium
-    int legend_face = 0;           // the legends' typeface: 0 a geometric sans (Futura), 1 a grotesque (Helvetica)
+    int legend_face = Geometric;   // the printed legends' face (LegendFace) ...
+    int legend_weight = 500;       // ... and weight (CSS: 400 regular, 500 medium, 600 semibold, 700 bold, 800 extra bold)
+    int key_lettering = 0;         // the key caps' legends: lettering(face, weight); 0 = legend_face at 500
+    float legend_tracking = 0;     // extra space after each letter, in em of the lettering (e.g. 0.04 for wide-set legends)
     std::vector<PanelElement> elements;
     std::vector<PanelInput> inputs;
     int leds = 0, digits = 0, alpha = 0;   // sizes of the PanelState vectors

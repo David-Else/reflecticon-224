@@ -1,4 +1,6 @@
 #include "kit_panel.hpp"
+#include "../core/lcd_font.hpp"
+#include <KitFonts.h>
 #include <cmath>
 #include <map>
 
@@ -8,6 +10,49 @@ namespace {
 
 using E = PanelElement;
 juce::Colour argb(uint32_t c, uint32_t fallback) { return juce::Colour(c ? c : fallback); }
+
+// ---- the lettering's faces (shared/fonts/README.md), loaded from the plugin's own data on every platform ----
+struct Cut {
+    int face, weight;
+    const char* data;
+    int size;
+    float cap;   // cap height / em (each file's OS/2 sCapHeight), so a legend's size is its cap height
+};
+const Cut kCuts[] = {
+    {Geometric, 500, KitFonts::JostMedium_ttf, KitFonts::JostMedium_ttfSize, 0.700f},
+    {Geometric, 600, KitFonts::JostSemiBold_ttf, KitFonts::JostSemiBold_ttfSize, 0.700f},
+    {Geometric, 700, KitFonts::JostBold_ttf, KitFonts::JostBold_ttfSize, 0.700f},
+    {Grotesque, 400, KitFonts::NimbusSansRegular_ttf, KitFonts::NimbusSansRegular_ttfSize, 0.729f},
+    {Grotesque, 700, KitFonts::NimbusSansBold_ttf, KitFonts::NimbusSansBold_ttfSize, 0.729f},
+    {Extended, 700, KitFonts::ArchivoExpandedBold_ttf, KitFonts::ArchivoExpandedBold_ttfSize, 0.686f},
+    {Extended, 800, KitFonts::ArchivoExpandedExtraBold_ttf, KitFonts::ArchivoExpandedExtraBold_ttfSize, 0.686f},
+    {Condensed, 700, KitFonts::NimbusSansNarrowBold_ttf, KitFonts::NimbusSansNarrowBold_ttfSize, 0.718f},
+};
+// a lettering code (kit::lettering) -> the face's nearest cut by weight, the heavier on a tie
+const Cut& cutFor(int code) {
+    const int face = juce::jlimit(0, 3, code / 1000), weight = code % 1000;
+    const Cut* best = nullptr;
+    for (const auto& c : kCuts)
+        if (c.face == face && (best == nullptr || std::abs(c.weight - weight) <= std::abs(best->weight - weight))) best = &c;
+    return *best;
+}
+// the loaded faces, freed when JUCE shuts down (DeletedAtShutdown), not at static destruction, after JUCE's own
+// statics have gone (a typeface's destructor takes a lock of JUCE's)
+struct LoadedFaces : juce::DeletedAtShutdown {
+    std::map<const Cut*, juce::Typeface::Ptr> faces;
+    ~LoadedFaces() override { instance() = nullptr; }
+    static LoadedFaces*& instance() {
+        static LoadedFaces* p = nullptr;
+        return p;
+    }
+};
+juce::Typeface::Ptr typeface(const Cut& c) {   // message thread only
+    auto*& loaded = LoadedFaces::instance();
+    if (loaded == nullptr) loaded = new LoadedFaces();
+    auto& tf = loaded->faces[&c];
+    if (tf == nullptr) tf = juce::Typeface::createSystemTypefaceFor(c.data, size_t(c.size));
+    return tf;
+}
 
 // Dial: 0 just left of 12 o'clock, 9 at about 10 o'clock, clockwise (the AMS knobs' printed scale).
 constexpr float kDialStart = -10.0f * juce::MathConstants<float>::pi / 180.0f;
@@ -221,7 +266,7 @@ public:
         if (!e_.text.empty()) {
             g.setColour(e_.style == E::ColourSquare ? juce::Colour(0xff151515) : argb(e_.colour, 0xff151515));   // colour: the legend's (white on dark caps)
             // the keypad's printed caps carry big legends (the RMX16 photos: ~60 % of the cap)
-            g.setFont(v_.legendFont(e_.size > 0 ? e_.size : e_.h * (e_.style == E::KeypadCream ? 0.58f : 0.35f), false));
+            g.setFont(v_.keyFont(e_.size > 0 ? e_.size : e_.h * (e_.style == E::KeypadCream ? 0.58f : 0.35f), e_.font));
             g.drawText(juce::String::fromUTF8(e_.text.c_str()), r, juce::Justification::centred, false);
         }
         for (const E* led : leds_) paintLed(g, *led, (down || driver) && !printed ? 0.35f * s : 0.0f);
@@ -647,21 +692,21 @@ void PanelView::resized() {
     }
 }
 
-juce::Font PanelView::legendFont(float capMm, bool printed) const {
-    // a geometric sans close to the panels' lettering, or (legend_face 1) a grotesque; the default
-    // sans where it is missing. The em is set as a point height (not JUCE's ascent+descent height) so
-    // capMm is the face's cap height (Futura 0.76 em, Helvetica / Arial 0.715), as the web page draws it.
-    const bool bold = printed && layout_.legend_weight >= 650;
-    if (layout_.legend_face == 1) {
-#if JUCE_MAC
-        const char* family = "Helvetica Neue";
-#else
-        const char* family = "Arial";
-#endif
-        return juce::Font(juce::FontOptions(family, 12.0f, juce::Font::plain).withStyle(bold ? "Bold" : "Regular").withPointHeight(capMm * pxPerMm() / 0.715f));
-    }
-    juce::Font f(juce::FontOptions("Futura", 12.0f, juce::Font::plain).withStyle(bold ? "Bold" : "Medium").withPointHeight(capMm * pxPerMm() / 0.76f));
+juce::Font PanelView::legendFont(float capMm, int code, float tracking) const {
+    // code: kit::lettering(face, weight); 0 = the layout's printed lettering. The em is set as a point height
+    // (not JUCE's ascent + descent height) so capMm is the face's cap height, as the web page draws it. The panels
+    // were lettered without ligatures (the RMX16's "o/flo" and "filter": separate f, l and i).
+    if (code == 0) code = lettering(layout_.legend_face, layout_.legend_weight);
+    const Cut& c = cutFor(code);
+    const float em = capMm * pxPerMm() / c.cap;
+    juce::Font f(juce::FontOptions(typeface(c)).withPointHeight(em).withFeatureDisabled(juce::FontFeatureTag("liga")));
+    if (const float t = layout_.legend_tracking + tracking; t != 0.0f) f.setExtraKerningFactor(t * em / f.getHeight());
     return f;
+}
+
+juce::Font PanelView::keyFont(float capMm, int code) const {
+    if (code == 0) code = layout_.key_lettering != 0 ? layout_.key_lettering : lettering(layout_.legend_face, 500);
+    return legendFont(capMm, code);
 }
 
 void PanelView::press(int keyId, bool down) {
@@ -791,7 +836,7 @@ void PanelView::paint(juce::Graphics& g) {
                 g.setColour(ink.withAlpha(0.9f));
                 g.drawRoundedRectangle(r, 0.4f * s, std::max(1.0f, 0.32f * s));
             } else {   // the caption sits in a gap in the top edge
-                auto f = legendFont(e.size > 0 ? e.size : 2.1f);
+                auto f = legendFont(e.size > 0 ? e.size : 2.1f, e.font, e.tracking);
                 const auto cap = juce::String::fromUTF8(e.text.c_str());
                 const float tw = juce::GlyphArrangement::getStringWidth(f, cap) + 1.6f * s;
                 const float rad = 0.8f * s, cx = r.getCentreX();
@@ -834,7 +879,7 @@ void PanelView::paint(juce::Graphics& g) {
         case E::Text: {
             const auto col = argb(e.colour, layout_.ink);
             g.setColour(col);
-            auto f = legendFont(e.size > 0 ? e.size : 2.1f);
+            auto f = legendFont(e.size > 0 ? e.size : 2.1f, e.font, e.tracking);
             g.setFont(f);
             const float h = f.getHeight();
             const float w = 400.0f * s;
@@ -995,7 +1040,24 @@ void PanelView::paintAlpha(juce::Graphics& g, const E& e) {
     const auto col = argb(e.colour, 0xffff2a1a);
     const int n = std::max(1, e.count);
     const float cw = r.getWidth() / float(n);
-    const bool dots = e.style == 1;   // a '.' after a character lights its cell's decimal point
+    if (e.style & E::AlphaLcd) {   // a character LCD: 5 x 8 dot cells (the 8th row the cursor's), 5.9 dot pitches a cell
+        const float px = cw / 5.9f, py = r.getHeight() / 8.0f;
+        const float dw = px * 0.96f, dh = py * 0.96f;   // the dots nearly touch (the DP/2 photo)
+        for (int i = 0; i < n; i++) {
+            const size_t at = size_t(std::max(0, e.id) + i);
+            const uint8_t code = state_.valid && at < state_.alpha.size() ? uint8_t(state_.alpha[at]) : uint8_t(' ');
+            const uint8_t* rows = lcd_glyph(code);
+            const float x0 = r.getX() + cw * float(i) + (cw - 5.0f * px) * 0.5f;
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 5; x++) {
+                    const bool on = y < 7 ? (rows[y] >> (4 - x) & 1) != 0 : code == 0xFF;
+                    g.setColour(on ? col : col.withAlpha(0.06f));   // the unlit dots show faintly on the glass
+                    g.fillRect(x0 + float(x) * px, r.getY() + float(y) * py, dw, dh);
+                }
+        }
+        return;
+    }
+    const bool dots = (e.style & E::AlphaDots) != 0;   // a '.' after a character lights its cell's decimal point
     size_t at = size_t(std::max(0, e.id));
     for (int i = 0; i < n; i++) {
         char ch = ' ';
@@ -1037,7 +1099,7 @@ void PanelView::paintDial(juce::Graphics& g, const E& e) {
     const float s = pxPerMm();
     const float cap = e.size > 0 ? e.size : 2.2f;   // numeral cap height
     g.setColour(juce::Colour(layout_.ink));
-    auto f = legendFont(cap);
+    auto f = legendFont(cap, e.font, e.tracking);
     g.setFont(f);
     if (auto bar = e.text.find('|'); bar != std::string::npos) {   // a label at each end of the travel
         const float R = r.getWidth() / 2 + (0.6f * cap + 1.0f) * s;

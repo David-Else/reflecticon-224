@@ -35,6 +35,7 @@ inline kit::PanelLayout dmx1580_layout() {
     L.height = 88.9f;
     L.face = 0xff151515;
     L.ink = 0xffd6d6cf;
+    L.legend_weight = 600, L.legend_tracking = 0.04f;   // the AMS lettering, as the RMX16's
     L.leds = NumDmxLeds;
     L.digits = 4;
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
