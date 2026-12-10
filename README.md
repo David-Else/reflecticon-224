@@ -42,39 +42,39 @@ The plugin:
 
 The plugin's hardware view (the 224's control head, and the 224XL's LARC):
 
-<img width="280" alt="The 224 control head" src="https://github.com/user-attachments/assets/8cfc7c9c-42fc-4749-a0e3-195e9fbc731c" /> <img width="280" alt="The 224XL LARC" src="https://github.com/user-attachments/assets/d5d79772-287a-414c-ba2f-cb6f7d78176a" />
+<img width="280" alt="The 224 control head" src="https://github.com/user-attachments/assets/a58cdeec-49b2-43c3-b6c8-77c14cbbab32" /> <img width="280" alt="The 224XL LARC" src="https://github.com/user-attachments/assets/111c6758-bf81-420f-8674-5af70d3eb166" />
 
 The other machines:
 
-<img width="750" alt="AMS RMX16" src="https://github.com/user-attachments/assets/c6661f52-9436-4772-92fe-3e8b707bc2e0" />
+<img width="750" alt="AMS RMX16" src="https://github.com/user-attachments/assets/0e3b7f7c-77da-4af1-a4b8-95a10f656096" />
 
-<img width="750" alt="AMS DMX 15-80s" src="https://github.com/user-attachments/assets/3a3c6a32-ad5c-4016-ae4a-926a5ce5d74a" />
+<img width="750" alt="AMS DMX 15-80s" src="https://github.com/user-attachments/assets/6bcdfb71-bf53-458f-b11c-7f197d64d3c5" />
 
-<img width="750" alt="Klark Teknik DN780" src="https://github.com/user-attachments/assets/bcd616ff-0f16-4450-8d6b-1b286000a62f" />
+<img width="750" alt="Klark Teknik DN780" src="https://github.com/user-attachments/assets/23a9f53b-4052-4ea6-8cf2-a0a3f5a3bfde" />
 
-<img width="750" alt="Ursa Major StarGate 323" src="https://github.com/user-attachments/assets/1600f3da-a9ec-4105-abf5-8adb3d576fd3" />
+<img width="750" alt="Ursa Major StarGate 323" src="https://github.com/user-attachments/assets/3b129687-67f8-43c4-a677-a024d8d26383" />
 
-<img width="750" alt="Quantec QRS" src="https://github.com/user-attachments/assets/78262aa4-e010-4d4f-b97d-2f17adf253d6" />
+<img width="750" alt="Quantec QRS" src="https://github.com/user-attachments/assets/f16f7984-24f5-48e2-a9a4-863f0cf09108" />
 
-<img width="750" alt="Ursa Major Space Station SST-282" src="https://github.com/user-attachments/assets/61a645a0-a51f-4564-8857-1678d49d465a" />
+<img width="750" alt="Ursa Major Space Station SST-282" src="https://github.com/user-attachments/assets/9ab14f80-dd69-4a79-9d64-def8f04d4755" />
 
-<img width="750" alt="Eventide SP2016" src="https://github.com/user-attachments/assets/56ef7fc7-c29c-4906-a427-e9ce349447f3" />
+<img width="750" alt="Eventide SP2016" src="https://github.com/user-attachments/assets/0a522bd1-50e4-4021-b183-ed9b73fab882" />
 
-<img width="750" alt="Behringer REV2496 V-Verb" src="https://github.com/user-attachments/assets/7c5e5724-a280-475d-baa0-c7f4b861463e" />
+<img width="750" alt="Behringer REV2496 V-Verb" src="https://github.com/user-attachments/assets/5af11a52-8665-47a3-add7-28842642341f" />
 
-<img width="750" alt="V-Verb, easy controls" src="https://github.com/user-attachments/assets/896223ab-911f-4c4d-9d13-1952c6fbb2ba" />
+<img width="750" alt="V-Verb, easy controls" src="https://github.com/user-attachments/assets/b861964f-6433-4894-92fc-b4b5433d286c" />
 
-<img width="300" alt="Sony DRE-2000" src="https://github.com/user-attachments/assets/7877b538-801c-4d2c-a630-1690a7410e26" />
+<img width="300" alt="Sony DRE-2000" src="https://github.com/user-attachments/assets/cf82864c-a722-4dd1-8ee6-ee299909c0fe" />
 
-<img width="750" alt="Ensoniq DP/4" src="https://github.com/user-attachments/assets/37561a48-33ed-4895-9179-b1feb2fb28a1" />
+<img width="750" alt="Ensoniq DP/4" src="https://github.com/user-attachments/assets/32c1996a-475d-4964-9a45-8bfc47cc58fe" />
 
-<img width="750" alt="Ensoniq DP/2" src="https://github.com/user-attachments/assets/64d1dcf6-4ef8-4c35-8f36-16e79e595675" />
+<img width="750" alt="Ensoniq DP/2" src="https://github.com/user-attachments/assets/816f0cef-0064-4b7e-9480-7cdf8b1dc642" />
 
-<img width="750" alt="Ensoniq DP/Pro" src="https://github.com/user-attachments/assets/aa258ef0-5eb8-4234-bdd1-0768252f5132" />
+<img width="750" alt="Ensoniq DP/Pro" src="https://github.com/user-attachments/assets/49e2cf63-4dae-42aa-892c-49535a3b9bcd" />
 
-<img width="750" alt="Korg DVP-1" src="https://github.com/user-attachments/assets/bd3c2820-e464-46fe-aa9a-f637b653fe00" />
+<img width="750" alt="Korg DVP-1" src="https://github.com/user-attachments/assets/52bfde3f-b065-4392-a9b4-5964aea2a34c" />
 
-<img width="750" alt="Eventide H949 Harmonizer" src="https://github.com/user-attachments/assets/4857bb71-7c51-4954-a0af-750904226b44" />
+<img width="750" alt="Eventide H949 Harmonizer" src="https://github.com/user-attachments/assets/25de8438-46a7-45a1-ad40-d8df8eb80c39" />
 
 ## Layout
 
