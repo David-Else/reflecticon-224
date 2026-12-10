@@ -437,6 +437,23 @@ inline void run_audio(kit::Host& h, double seconds) {
     h.refresh_readouts();
     h.refresh_panel();
 }
+// `seconds` of a sine (`amp` x full scale, both inputs) through a host prepared at 48 kHz (256-sample blocks),
+// then fresh readouts and panel: for checking a panel's level meter. The phase carries on from the last call: a
+// jump would ring in a machine's rate bridge and read as a louder peak.
+inline void run_sine(kit::Host& h, double seconds, float amp, double hz = 1000.0) {
+    std::vector<float> x(256), ol(256), orr(256);
+    const float* xi[2] = {x.data(), x.data()};
+    static double phase = 0.0;
+    for (int k = 0; k < int(seconds * 48000 / 256) + 1; k++) {
+        for (auto& v : x) {
+            v = amp * float(std::sin(2.0 * 3.14159265358979323846 * phase));
+            phase = std::fmod(phase + hz / 48000.0, 1.0);
+        }
+        h.process(xi, ol.data(), orr.data(), 256);
+    }
+    h.refresh_readouts();
+    h.refresh_panel();
+}
 // Press panel keys one after another: each down `hold` seconds, then `gap` seconds of audio.
 inline void press(kit::Host& h, const std::vector<int>& ids, double hold = 0.15, double gap = 0.25) {
     for (int id : ids) {

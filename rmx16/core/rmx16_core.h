@@ -39,6 +39,8 @@ typedef struct {
 } rmxc_panel_t;
 void rmxc_panel(const rmxc_t* m, rmxc_panel_t* out);
 
+/* how many DSP results have clamped since power-on (processing overflow: the o/flo LED) */
+uint32_t rmxc_overflows(const rmxc_t* m);
 /* the 6116 battery RAM (2 KB) */
 uint8_t* rmxc_battery(rmxc_t* m);
 /* the MCB 5B microcode store, 64 x 4 bytes */

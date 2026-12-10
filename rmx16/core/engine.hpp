@@ -47,6 +47,7 @@
 #pragma once
 #include "rmx16_core.h"
 #include "../../shared/core/mailbox.hpp"
+#include "../../shared/core/meter.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
 #include "../../shared/core/seqlock.hpp"
@@ -109,6 +110,7 @@ public:
             if (!step(0)) return false;
         // the firmware's power-up leaves program 1 at its factory settings
         have_cur_ = false;
+        sat_seen_ = rmxc_overflows(m_);
         snapshot_battery();
         publish();
         return !stopped_;
@@ -147,9 +149,13 @@ public:
         in_gain_.store(in, std::memory_order_relaxed);
         out_gain_.store(out, std::memory_order_relaxed);
     }
+    // The sampler's range comparators trip at 2, 4 and 8 x kRangeVolts (0.97, 1.94, 3.87 V of the converter's
+    // +-10 V): above each the gain range steps down (adc_bus), and the same three light the level LEDs green,
+    // yellow and red (through one-shots on ADC3; the manual rounds them to 18, 12 and 6 dB before clipping)
+    static constexpr double kRangeVolts = 15.0 * 100.0 / 3100.0;
     // the sampler + ADC3 + exponent card for x in +-1.0 (= +-10 V): the 16-bit bus word
     static int16_t adc_bus(double x) {
-        const double v = x * 10.0, vt = 15.0 * 100.0 / 3100.0;
+        const double v = x * 10.0, vt = kRangeVolts;
         const double a = std::fabs(v);
         const int r = a > 8 * vt ? 0 : a > 4 * vt ? 1 : a > 2 * vt ? 2 : 3;
         const double ain = std::clamp(v * double(1 << r), -10.0, 9.999);
@@ -172,6 +178,10 @@ public:
     Panel panel() const {
         return pub_.read();
     }
+    // the level LEDs' signal: the sampler's input (1.0 = 10 V), after the INPUT control
+    const kit::PeakMeter& input_meter() const { return in_meter_; }
+    // processing overflows counted while running (the o/flo LED): a change means new ones
+    uint32_t overflows() const { return overflows_.load(std::memory_order_relaxed); }
 
     // ---- audio thread ----
     // mono in; in, out_l, out_r may alias
@@ -206,8 +216,10 @@ public:
             const bool conv = converter_.load(std::memory_order_relaxed);
             const double gi = in_gain_.load(std::memory_order_relaxed);
             const float go = out_gain_.load(std::memory_order_relaxed);
+            double in_peak = 0.0;
             for (int i = 0; i < count; i++) {
                 const double xi = double(x[0][i]) * gi;
+                in_peak = std::max(in_peak, std::fabs(xi));
                 double v = xi * 32767.0;
                 int16_t s = conv ? adc_bus(xi) : int16_t(v >= 32767.0 ? 32767 : v <= -32768.0 ? -32768 : std::lrint(v));
                 if (!step(s)) {
@@ -218,7 +230,13 @@ public:
                 l[i] = sw ? b : a;
                 r[i] = sw ? a : b;
             }
+            in_meter_.note(float(in_peak));
         });
+        // processing overflow: the DSP's clamp count since power-on (a power-up starts it again at 0)
+        if (const uint32_t o = rmxc_overflows(m_); o != sat_seen_) {
+            if (o > sat_seen_) overflows_.fetch_add(o - sat_seen_, std::memory_order_relaxed);
+            sat_seen_ = o;
+        }
         publish();
     }
 
@@ -536,6 +554,9 @@ private:
     kit::SeqlockBytes<kBattery> bat_;
     kit::RateBridgeT<32> bridge_;
     kit::Seqlock<Panel> pub_;
+    kit::PeakMeter in_meter_;              // the sampler's input, for the level LEDs
+    uint32_t sat_seen_ = 0;                // audio thread: rmxc_overflows() when last looked
+    std::atomic<uint32_t> overflows_{0};   // overflows counted while running (the o/flo LED)
 };
 
 }  // namespace rmx16

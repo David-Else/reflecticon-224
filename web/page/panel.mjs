@@ -199,8 +199,9 @@ export class Panel {
       return g;
     }
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2, r = e.w / 2;
-    el('circle', { cx, cy, r: r + 0.35, fill: '#080808' }, parent);
-    const g = el('g', { class: e.style === 2 ? 'led clear' : 'led', style: `--c:${hex(e.colour, 0xff2a1a)}` }, parent);
+    const hidden = e.style === 3;   // behind the panel: nothing shows until it lights (the SP2016's OVERFLOW)
+    if (!hidden) el('circle', { cx, cy, r: r + 0.35, fill: '#080808' }, parent);
+    const g = el('g', { class: e.style === 2 ? 'led clear' : hidden ? 'led hidden' : 'led', style: `--c:${hex(e.colour, 0xff2a1a)}` }, parent);
     el('circle', { cx, cy, r: r * 1.9, class: 'glow' }, g);
     el('circle', { cx, cy, r, class: 'lens' }, g);
     el('circle', { cx: cx - r * 0.25, cy: cy - r * 0.25, r: r * 0.35, class: 'hi' }, g);

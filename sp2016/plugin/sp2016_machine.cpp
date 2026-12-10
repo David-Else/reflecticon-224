@@ -2,6 +2,7 @@
 #include "../core/sp2016.hpp"
 #include "sp2016_panel.hpp"
 #include "../../shared/core/mailbox.hpp"
+#include "../../shared/core/meter.hpp"
 #include "../../shared/core/rate_bridge.hpp"
 #include <algorithm>
 #include <array>
@@ -310,6 +311,14 @@ public:
     bool adopt_through_params() const override { return true; }
 
     void panel_key(int id, bool down) override {
+        if (id == KeyMonitor) {   // the meters to the outputs for 10 s; a second press goes back
+            if (down) {
+                const auto now = Clock::now();
+                monitor_until_ = now < monitor_until_ ? Clock::time_point{}
+                                                      : now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(kMonitorSeconds));
+            }
+            return;
+        }
         if (int(v_.size()) < table().count) return;
         if (id == KeyDefine) {
             define_ = down;
@@ -437,13 +446,17 @@ public:
             if (std::string(d.knobs[j].name) == "Mono input" && t.knob(active, int(j)) >= 0 && cur(t.knob(active, int(j))) > 0.5f) mono = true;
         s.leds[mono ? LedMono : LedStereo] = 255;
         s.leds[Led16k] = 255;
-        // the meters: each input's peak after its fader, falling 20 dB/s
+        // the meters: each input's peak after its fader (or for 10 s after MONITOR the output's), falling 20 dB/s
+        const bool monitor = now < monitor_until_;
         for (int c = 0; c < 2; c++) {
-            const float peak = peak_[c].exchange(0.0f, std::memory_order_relaxed);
-            const float db = peak > 0 ? 20.0f * std::log10(peak) : -120.0f;
-            meter_db_[c] = std::max(db, meter_db_[c] - 20.0f * float(dt));
-            for (int i = 0; i < NumMeterLeds; i++) s.leds[size_t((c ? LedMeter2 : LedMeter1) + i)] = meter_db_[c] >= kMeterDb[i] ? 255 : 0;
+            const float in_db = meter_in_[c].level_db(), out_db = meter_out_[c].level_db();   // both looked at: both current
+            const float db = monitor ? out_db : in_db;
+            for (int i = 0; i < NumMeterLeds; i++) s.leds[size_t((c ? LedMeter2 : LedMeter1) + i)] = db >= kMeterDb[i] ? 255 : 0;
         }
+        // OVERFLOW: an input past full scale, where the bus saturates; held 150 ms so a single over shows
+        const uint32_t ov = overs_.load(std::memory_order_relaxed);
+        if (ov != overs_seen_) overs_seen_ = ov, over_at_ = now;
+        s.leds[LedOverflow] = over_at_ != Clock::time_point{} && now - over_at_ < std::chrono::milliseconds(150) ? 255 : 0;
         panel_.report(s, size_t(t.count));
         return s;
     }
@@ -480,10 +493,8 @@ public:
                     peak[c] = std::max(peak[c], std::fabs(x));
                 }
             }
-            for (int c = 0; c < 2; c++) {
-                float was = peak_[c].load(std::memory_order_relaxed);
-                while (peak[c] > was && !peak_[c].compare_exchange_weak(was, peak[c], std::memory_order_relaxed)) {}
-            }
+            for (int c = 0; c < 2; c++) meter_in_[c].note(peak[c]);
+            if (peak[0] >= 1.0f || peak[1] >= 1.0f) overs_.fetch_add(1, std::memory_order_relaxed);
             // the processor's input (DISABLE INPUT and CLEAR REVERB shut it; the dry path stays)
             if (mute_in) {
                 std::fill(wet_[0].begin(), wet_[0].begin() + k, 0.0f);
@@ -508,6 +519,7 @@ public:
                     const float mix = m0 + (m1 - m0) * f, g = o0 + (o1 - o0) * f;
                     out[c][i] = g * (mix * float(kMakeup) * wet_[c][size_t(i)] + (1.0f - mix) * dry);
                 }
+                meter_out_[c].note(out[c], k);
             }
             dry_at_ = (dry_at_ + k) % dry_len_;
             now_ = target_;
@@ -674,7 +686,8 @@ private:
     bool cleared_ = false;
     int block_ = 0, dry_len_ = 1, dry_at_ = 0;
     std::array<std::vector<float>, 2> in_, wet_, dry_;
-    mutable std::array<std::atomic<float>, 2> peak_{};   // the inputs' peaks since the panel read them
+    kit::PeakMeter meter_in_[2], meter_out_[2];   // the meters: the inputs after their faders, the outputs
+    std::atomic<uint32_t> overs_{0};               // blocks with an input past full scale (OVERFLOW)
     // control thread
     int prog_ = -1;
     std::vector<int> knobs_;
@@ -686,7 +699,9 @@ private:
     float adjust_ = 0.5f;
     mutable double count_ = 0;
     mutable Clock::time_point tick_;
-    mutable std::array<float, 2> meter_db_{{-120.0f, -120.0f}};
+    Clock::time_point monitor_until_{};   // MONITOR: the meters show the outputs until then
+    mutable uint32_t overs_seen_ = 0;
+    mutable Clock::time_point over_at_{};
 };
 
 std::unique_ptr<kit::Machine> boot(const kit::RomSet& roms, const std::string&, std::string* err) {

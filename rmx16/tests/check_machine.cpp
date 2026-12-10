@@ -8,6 +8,7 @@
 //      mode after the panel, SAVE/RECALL and the battery RAM across a reboot, the power switch.
 #define KIT_COUNT_ALLOCATIONS
 #include "../plugin/rmx16_machine.hpp"
+#include "../plugin/rmx16_panel.hpp"
 #include "../core/rmx16_core.h"
 #include "../../shared/tests/host_checks.hpp"
 #include <cstdio>
@@ -148,7 +149,7 @@ int main(int argc, char** argv) {
         std::string got = host->readouts().panel;
         check(got == "5  0  1.0    -8   ROOM  A0", "PROGRAM 5 # on the keys: [" + got + "]");
         auto ps = host->panel();
-        check(ps.leds.size() == 11 && ps.leds[8] && ps.leds[10], "the program key's LED and power lit");
+        check(ps.leds.size() == rmx16plug::NumLeds && ps.leds[8] && ps.leds[rmx16plug::LedPower], "the program key's LED and power lit");
         check(adopt(*host, p) && std::lround(p.v[0].load()) == 4 && std::lround(p.v[4].load()) == -8,
               "adopted as parameters: program ROOM A0, HF -8");
         host->sync();
@@ -194,6 +195,26 @@ int main(int argc, char** argv) {
         press(h2, {8, 121, 124});
         run_audio(h2, 1.5);
         check(h2.readouts().panel == "5  0  2.5    -8   ROOM  A0", "after a reboot with that state, RECALL 3: [" + h2.readouts().panel + "]");
+        // the level LEDs (green, yellow, red: the sampler's comparators, about 20, 14 and 8 dB below clipping) and o/flo
+        auto lv = [&]() {
+            const auto s = h2.panel();
+            std::string b;
+            for (int id : {rmx16plug::LedLevel18, rmx16plug::LedLevel12, rmx16plug::LedLevel6, rmx16plug::LedOverflow})
+                b += s.leds.size() > size_t(id) && s.leds[size_t(id)] ? '1' : '0';
+            return b;
+        };
+        run_audio(h2, 0.1);
+        check(lv() == "0000", "silence: the level LEDs and o/flo dark [" + lv() + "]");
+        run_sine(h2, 0.3, 0.05f);
+        check(lv() == "0000", "a sine at -26 dB: dark [" + lv() + "]");
+        run_sine(h2, 0.3, 0.125f);
+        check(lv() == "1000", "-18 dB: green [" + lv() + "]");
+        run_sine(h2, 0.3, 0.25f);
+        check(lv() == "1100", "-12 dB: green and yellow [" + lv() + "]");
+        run_sine(h2, 0.3, 0.5f);
+        check(lv().substr(0, 3) == "111", "-6 dB: all three [" + lv() + "]");
+        run_sine(h2, 2.0, 1.0f, 200.0);
+        check(lv() == "1111", "a full-scale 200 Hz tone into ROOM A0: the processing overflows, o/flo lit [" + lv() + "]");
         // the power switch: off darkens the panel, on boots again (the battery keeps the settings)
         h2.panel_input(3, 0.0f);
         run_audio(h2, 0.3);

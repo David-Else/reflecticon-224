@@ -14,7 +14,8 @@
 //            (row 2)
 //   LEDs     0-7 = LED latch A040 bits 0-7 (the key LEDs: chorus, unison, vocoder, harmonize, int
 //            wave, pitch shift, PROGRAM, PARAMETER), 8-15 = latch A080 bits 0-7 (bit 0 = the MIDI
-//            indicator). The INPUT LEVEL LEDs are analog (the input stage) and not modelled: drawn dark.
+//            indicator), 16-19 = the INPUT LEVEL LEDs -10, 0, +3, +6 (the panel board's AN6887 driver on the
+//            input after INPUT LEVEL; the firmware never sees them: dvp1_machine.cpp lights them)
 //   digits   0-5 = latches A001-A020 left to right: PROGRAM NO., PARAMETER NO., VALUE
 //   inputs   0 = the VALUE EDITOR knob (AN2, 0-255, read by the firmware), 1 = the WRITE switch
 //            (1 = ENABLE)
@@ -32,7 +33,10 @@
 namespace dvp1plug {
 
 enum PanelIn { InEdit = 0, InWrite = 1 };
-enum PanelLed { LedKeys = 0, LedMidi = 8, NumLeds = 16 };
+enum PanelLed { LedKeys = 0, LedMidi = 8, LedLevel = 16, NumLeds = 20 };
+// The INPUT LEVEL LEDs' marks (-10, 0, +3, +6 dB) as levels re the ADC's full scale: the meter driver reads +10 dB
+// at 10 Vpp, the ADC's limit (service manual, "Panel board (KLM-1004, 6, 8, 9)", p.29)
+constexpr float kLevelDb[4] = {-20.0f, -10.0f, -7.0f, -4.0f};
 enum PanelKey {
     KeyNum1 = 0,   // .. KeyNum1 + 7 = number key 8
     KeyChorus = 8, KeyUnison, KeyVocoder, KeyHarmonize, KeyIntWave, KeyPitchShift, KeyDown, KeyUp,
@@ -169,9 +173,14 @@ inline kit::PanelLayout dvp1_layout() {
     text(97.7f, 8.8f, "LEVEL");
     text(97.7f, 12.2f, "(dB)", 1.25f);
     text(90.8f, 15.6f, "\xe2\x88\x92" "10", 1.25f), text(94.9f, 15.6f, "0", 1.25f), text(99.7f, 15.6f, "+3", 1.25f), text(104.9f, 15.6f, "+6", 1.25f);
-    plate(97.6f, 19.6f, 19.2f, 2.9f, 0xff050505, 0.4f);   // the level LEDs' lenses (analog, not modelled: drawn unlit)
-    plate(92.85f, 19.6f, 8.5f, 2.2f, 0xff2e8a5e, 0.3f);
-    plate(102.35f, 19.6f, 8.5f, 2.2f, 0xffa82828, 0.3f);
+    // the level LEDs: one strip of four bars (the owner's manual's drawing, p.8), two green, two red
+    plate(97.6f, 19.6f, 19.2f, 2.9f, 0xff050505, 0.4f);
+    for (int k = 0; k < 4; k++) {
+        E e;
+        e.kind = E::Led, e.style = E::LedBar, e.id = LedLevel + k, e.colour = k < 2 ? 0xff3ee07a : 0xffff3424;
+        e.x = 88.5f + 4.8f * float(k), e.y = 18.5f, e.w = 4.2f, e.h = 2.2f;
+        add(e);
+    }
     text(67.0f, 37.8f, "MIC/LINE");
     plate(66.2f, 62.6f, 27.6f, 35.9f, 0xff77787b, 1.6f);   // the latching XLR socket: plate, ring, insert, pins
     plate(66.2f, 62.6f, 26.9f, 35.2f, 0xffc6c7c9, 1.3f);
@@ -385,9 +394,10 @@ inline kit::PanelLayout dvp1_layout() {
 
     L.inputs = {{InEdit, "value editor", 0, 255, 128}, {InWrite, "write switch", 0, 1, 0}};
     L.notes = "Keys go straight to the firmware's key scan (computer keys: 1-8, arrows for DOWN / UP). The "
-              "VALUE EDITOR knob is the firmware's own pot. TUNE, the levels and the plugin's Mix are host "
-              "parameters. Not modelled: the input attenuator (the plugin's Input does its job), the INPUT "
-              "LEVEL LEDs (drawn unlit), the power switch.";
+              "VALUE EDITOR knob is the firmware's own pot. TUNE and the levels are host parameters. The INPUT "
+              "LEVEL LEDs show the input after its level knob, with the ADC's full scale at +10 dB, as the panel's "
+              "meter driver is set. Not modelled: the input attenuator (the plugin's Input does its job), the "
+              "power switch.";
     return L;
 }
 

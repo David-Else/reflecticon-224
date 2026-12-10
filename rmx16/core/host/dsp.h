@@ -35,6 +35,7 @@ typedef struct {
     int16_t pend_val;
     uint8_t pend_word;
     int16_t dac_a, dac_b;   // the DACs hold their last strobed value
+    uint32_t sat;           // how many results have clamped: processing overflow (the front panel's o/flo LED)
 } dsp_t;
 
 static inline void dsp_init(dsp_t* d) { memset(d, 0, sizeof *d); }
@@ -64,7 +65,9 @@ static inline void dsp_sample(dsp_t* d, const uint8_t uc[64][4], int16_t in) {
             const uint8_t* w = uc[4 * s + c - 1];
             int32_t p = (int8_t)w[3] * (int32_t)d->mem[(uint16_t)(d->base + (w[0] | w[1] << 8))];
             if (lo == 3 + c) {
-                d->out[c] = dsp_sat(d->acc[c] >> 6);
+                const int32_t v = d->acc[c] >> 6;
+                d->out[c] = dsp_sat(v);
+                if (d->out[c] != v) d->sat++;
                 d->acc[c] = p;
             } else {
                 d->acc[c] += p;

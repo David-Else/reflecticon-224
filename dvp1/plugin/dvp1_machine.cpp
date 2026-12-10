@@ -328,6 +328,10 @@ public:
             st.leds[size_t(LedKeys + b)] = (s.led40 >> b & 1) ? 255 : 0;
             st.leds[size_t(LedMidi + b)] = (s.led80 >> b & 1) ? 255 : 0;
         }
+        // INPUT LEVEL: the input as the ADC gets it, the peak since the last look falling 20 dB/s (kit::PeakMeter;
+        // the AN6887's own timing is not documented)
+        const float db = engine_.input_meter().level_db();
+        for (int k = 0; k < 4; k++) st.leds[size_t(LedLevel + k)] = db >= kLevelDb[k] ? 255 : 0;
         if (s.driver_key >= 0) st.held.push_back(s.driver_key);
         if (s.adopt_serial) {
             const auto& a = s.adopt;

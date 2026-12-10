@@ -2,6 +2,7 @@
 #include "dre2000_machine.hpp"
 #include "../core/dre2000.hpp"
 #include "dre2000_panel.hpp"
+#include "../../shared/core/meter.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -104,7 +105,12 @@ public:
         adopt_ = unit_values();
         adopt_serial_++;
     }
-    kit::PanelState panel() const override { return dre2000_panel_state(engine_.firmware(), adopt_, adopt_serial_); }
+    kit::PanelState panel() const override {
+        kit::PanelState p = dre2000_panel_state(engine_.firmware(), adopt_, adopt_serial_);
+        const float db = meter_.level_db();   // HEADROOM (dre2000_panel.hpp)
+        for (int k = 0; k < 4; k++) p.leds[size_t(LedHeadroom + k)] = db >= kHeadroomDb[k] ? 255 : 0;
+        return p;
+    }
 
     kit::Readouts readouts() const override {
         kit::Readouts o;
@@ -196,7 +202,10 @@ public:
         return std::string(b.begin(), b.end());
     }
 
-    void process(const float* const* in, float* out_l, float* out_r, int n) override { engine_.process(in[0], out_l, out_r, n); }
+    void process(const float* const* in, float* out_l, float* out_r, int n) override {
+        meter_.note(in[0], n);   // before the engine: in and out may alias
+        engine_.process(in[0], out_l, out_r, n);
+    }
 
     static std::vector<float> defaults();
 
@@ -219,6 +228,7 @@ private:
     }
 
     dre2000::Engine engine_;
+    kit::PeakMeter meter_;   // HEADROOM: the input at the ADC (1.0 = its full scale)
     dre2000::Settings power_up_[8];
     std::string status_;
     std::vector<float> last_host_, adopt_;

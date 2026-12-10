@@ -27,6 +27,13 @@
 // 05 RT LOW (bits 0-3) and RT HIGH (4-7), 06 LOW CUT (0-3) and HIGH CUT (4-7), 07 the programs,
 // 08-09 REVERB TIME, 0A LEVEL (bit 7 lights the leading "0.", as the photo of a lit remote at the
 // power-up values shows: 3.0 / 0.5 / 45), 0B-0D DELAY TIME.
+//
+// HEADROOM is lit by the plugin (dre2000_machine.cpp): the input's peak at the 16-bit ADC, the LEDs at 30, 20 and 10 dB
+// below its full scale and at full scale (0 dB), falling 20 dB/s (kit::PeakMeter). On the unit the mainframe measures
+// the level: when the serial line is idle, v.02 sends the remote 10 | buzzer << 7 | (IN 21 & 0F) (0850-085C), so the
+// four lamps are most likely port 21's low nibble. What drives that nibble (a detector, the converter's range bits)
+// and which bit is which lamp are not known (no mainframe schematics), so the plugin lights them itself. Lenses green,
+// green, green, red (the photo of a lit remote).
 #pragma once
 #include "../../shared/core/panel.hpp"
 #include "../core/dre2000.hpp"
@@ -46,8 +53,11 @@ enum DreLed {
     LedGreen = 22,     // 4: the green halves: K1, K2, T1, T2
     LedProgram = 26,   // 8: A-D REVERB, ECHO-1, ECHO-2, DELAY-1, DELAY-2
     LedBuzzer = 34,
-    NumDreLeds = 35,
+    LedHeadroom = 35,  // 4: HEADROOM 30, 20, 10, 0 dB (the plugin's: not the firmware's)
+    NumDreLeds = 39,
 };
+// the HEADROOM LEDs' levels re the ADC's full scale
+constexpr float kHeadroomDb[4] = {-30.0f, -20.0f, -10.0f, 0.0f};
 constexpr int kGreenHalf = 0x100;   // a two-colour key's lower (green) half: its id, plus the key's byte
 
 inline kit::PanelLayout dre2000_layout() {
@@ -61,7 +71,8 @@ inline kit::PanelLayout dre2000_layout() {
     L.px_per_mm = 2.3f;
     L.leds = NumDreLeds;
     L.digits = 7;
-    L.notes = "The remote, keys and displays as the firmware drives them. Not driven: the HEADROOM meter. "
+    L.notes = "The remote, keys and displays as the firmware drives them. HEADROOM is the plugin's own meter of the "
+              "input (0 dB = the converter's full scale; on the unit the mainframe's level, which the firmware passes on). "
               "LOW CUT / HIGH CUT light their keys only (the analog filters are not modelled); the buzzer is silent. "
               "ENTER sends the byte READ does (v.02 has no separate one).";
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
@@ -90,10 +101,10 @@ inline kit::PanelLayout dre2000_layout() {
         e.x = x, e.y = y, e.w = w, e.h = h, e.colour = col, e.size = corner;
         add(e);
     };
-    auto led = [&](float cx, float cy, int id, float d = 1.8f) {
+    auto led = [&](float cx, float cy, int id, float d = 1.8f, uint32_t colour = 0) {
         E e;
         e.kind = E::Led;
-        e.x = cx - d / 2, e.y = cy - d / 2, e.w = d, e.h = d, e.id = id;
+        e.x = cx - d / 2, e.y = cy - d / 2, e.w = d, e.h = d, e.id = id, e.colour = colour;
         add(e);
     };
     // a membrane key: its printed face is the plate and legends drawn before it
@@ -199,12 +210,12 @@ inline kit::PanelLayout dre2000_layout() {
         path(d, x0, y0, x, y0 + 11 * pitch, 0xff27306b);
     }
 
-    // ---- HEADROOM (the remote's own meter: not driven) and BUZZER ON/OFF ----
+    // ---- HEADROOM (lit by the plugin from the input level) and BUZZER ON/OFF ----
     bracket(14.3f, 81.4f, 43.8f, "HEADROOM");
     plate(14.3f, 47.4f, 67.1f, 12.2f, 0xff313231, 0.6f);
     const char* hr[4] = {"30", "20", "10", "0dB"};
     for (int k = 0; k < 4; k++) {
-        led(19.6f + 17.1f * k, 51.0f, -1);
+        led(19.6f + 17.1f * k, 51.0f, LedHeadroom + k, 1.8f, k < 3 ? 0xff38d048 : 0xffff3020);
         text(19.6f + 17.1f * k, 57.0f, hr[k], 2.3f, E::Centre, white);
     }
     text(136.6f, 57.0f, "BUZZER", 2.2f, E::Right);

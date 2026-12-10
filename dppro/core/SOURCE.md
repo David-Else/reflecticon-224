@@ -71,5 +71,6 @@ impulse peaks 93, 100 and 184 samples late at 44.1, 48 and 96 kHz, the rate brid
 ## Not modelled
 
 The analog stages (input and output, the -10/+4 switch, the Input Level knob), the digital I/O option, MIDI (in,
-out, program changes, controllers), the foot switches, the Headroom meter, the converters' own delay. The plugin's
-input meets the converters at full scale.
+out, program changes, controllers), the foot switches, the converters' own delay. The plugin's input meets the
+converters at full scale. The Headroom meter is the plugin's own (`dppro_machine.cpp`), metering what the converters
+get and send.

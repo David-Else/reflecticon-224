@@ -9,10 +9,12 @@
 // (sp2016_machine.cpp). The faders are host parameters; the slider is a panel input.
 //
 // Ids:
-//   keys     1 SOFT KEY, 2 DEFINE, 3 EXECUTE, 4 COMMAND, 5 PROGRAM, 6 PARAMETER; power drawn only (-1)
+//   keys     1 SOFT KEY, 2 DEFINE, 3 EXECUTE, 4 COMMAND, 5 PROGRAM, 6 PARAMETER, 7 MONITOR (the plugin's
+//            own: the meters); power drawn only (-1)
 //   LEDs     0-9 meter channel 1 (bottom, -48 dB, to LIMIT), 10-19 channel 2, 20 STEREO, 21 MONO,
 //            22 16 KHZ, 23 8 KHZ, 24 COMMAND, 25 PROGRAM, 26 PARAMETER, 27 the SOFT KEY triangle,
-//            28 the DEFINE triangle, 29 slider -, 30 slider +; MONITOR is drawn dark (-1)
+//            28 the DEFINE triangle, 29 slider -, 30 slider +, 31 OVERFLOW (behind the panel above the
+//            meter: the manual's "where you can't see it until it flashes"; its exact place is a guess)
 //   alpha    the display: 16 characters, a '.' after one lights its decimal point
 //   inputs   1 ADJUST/SELECT (0-1, centre 0.5)
 #pragma once
@@ -22,17 +24,18 @@
 
 namespace sp2016plug {
 
-enum SpKey { KeySoft = 1, KeyDefine = 2, KeyExecute = 3, KeyCommand = 4, KeyProgram = 5, KeyParameter = 6 };
+enum SpKey { KeySoft = 1, KeyDefine = 2, KeyExecute = 3, KeyCommand = 4, KeyProgram = 5, KeyParameter = 6, KeyMonitor = 7 };
 enum SpLed {
     LedMeter1 = 0, LedMeter2 = 10, NumMeterLeds = 10, LedStereo = 20, LedMono = 21, Led16k = 22, Led8k = 23,
     LedCommand = 24, LedProgram = 25, LedParameter = 26, LedSoftTri = 27, LedDefineTri = 28, LedMinus = 29, LedPlus = 30,
-    NumSpLeds = 31
+    LedOverflow = 31, NumSpLeds = 32
 };
 enum SpInput { InputAdjust = 1 };
 constexpr int kDisplayChars = 16;
 constexpr int kDisplayRoom = 32;   // the display string: 16 characters, each with its '.' (alpha style 1)
 // the meter's segments, bottom to top, in dB under the converters' full scale (the top one is LIMIT)
 constexpr float kMeterDb[NumMeterLeds] = {-48, -36, -24, -18, -12, -9, -6, -3, -1, 0};
+constexpr double kMonitorSeconds = 10.0;   // MONITOR shows the outputs this long (manual 2/7)
 
 inline kit::PanelLayout sp2016_layout() {
     using E = kit::PanelElement;
@@ -46,7 +49,10 @@ inline kit::PanelLayout sp2016_layout() {
     L.alpha = kDisplayRoom;
     L.inputs = {{InputAdjust, "Adjust/select", 0.0f, 1.0f, 0.5f}};
     L.notes = "The control keys, slider and display follow the owner's manual; the unit's own control processor is not "
-              "emulated. The status legends are drawn as lamps beside their names. Power and MONITOR are drawn only.";
+              "emulated. The status legends are drawn as lamps beside their names. MONITOR shows the outputs on the "
+              "meters for 10 seconds (a second press goes back sooner). OVERFLOW, hidden above the meter until it "
+              "lights, comes on when an input after its fader passes full scale, where the processor clips. Power is "
+              "drawn only.";
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
     auto text = [&](float x, float y, const char* s, float size = 2.3f, int just = E::Centre, int font = 0) {
         E e;
@@ -126,8 +132,20 @@ inline kit::PanelLayout sp2016_layout() {
             led(89.7f, y, LedMeter2 + i, 0xffff2a1a, 1.7f);
         }
     }
+    {   // OVERFLOW: a lamp behind the panel, centred over the meter
+        E e;
+        e.kind = E::Led, e.style = E::LedHidden, e.id = LedOverflow, e.colour = 0xffff2a1a;
+        e.x = 79.85f - 1.0f, e.y = 31.4f - 1.0f, e.w = e.h = 2.0f;
+        add(e);
+    }
     text(79.8f, 74.2f, "MONITOR", 2.3f);
-    led(90.3f, 72.8f, -1, 0xffff2a1a, 1.9f);
+    led(90.3f, 72.8f, -1, 0xffff2a1a, 1.9f);   // the button's red cap (the manual gives it no lamp)
+    {
+        E e;
+        e.kind = E::Key, e.style = E::Printed, e.id = KeyMonitor, e.hotkey = "m";
+        e.x = 90.3f - 1.6f, e.y = 72.8f - 1.6f, e.w = e.h = 3.2f;
+        add(e);
+    }
 
     // OUTPUT: level and mix, channels 1 and 2
     frame(126.0f, 12.3f, 192.9f, 82.5f, "OUTPUT");

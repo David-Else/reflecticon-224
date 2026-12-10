@@ -979,6 +979,16 @@ void PanelView::paintLed(juce::Graphics& g, const E& e, uint8_t level) {
         }
         return;
     }
+    if (e.style == E::LedHidden) {   // behind the panel: only its light shows
+        if (lv <= 0) return;
+        g.setColour(col.withAlpha(0.35f * lv));
+        g.fillEllipse(r.expanded(r.getWidth() * 0.6f));
+        g.setColour(col.withAlpha(lv));
+        g.fillEllipse(r);
+        g.setColour(juce::Colours::white.withAlpha(0.45f * lv));
+        g.fillEllipse(r.reduced(r.getWidth() * 0.3f));
+        return;
+    }
     g.setColour(juce::Colour(0xff080808));
     g.fillEllipse(r.expanded(0.35f * s));
     // unlit: the coloured lens, dim (a clear lens: grey); lit: bright, with a glow and a highlight

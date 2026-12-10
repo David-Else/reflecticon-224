@@ -22,9 +22,15 @@
 //                    16 Previous, 17 Next, 18 Compare, 19 Cancel, 20 Save, 21 System/MIDI, 24 Routing, 25 Enter
 //   the Value knob   an Encoder: id 30 one detent counter-clockwise (down), 31 clockwise (up); the unit takes a
 //                    detent through IRQ3 (Unit::knob)
+//   Headroom         the plugin's (items 2-4): the meter is a circuit of the panel, which the OS never reads. Out (as
+//                    after power-up) Meter Function meters the analog input, its LED steady; pushed in, the digital
+//                    output, its LED blinking (the manual's items 2-4 and its "Input Level" page; the legend under the
+//                    key). The six LEDs a channel light at their printed headroom (0, 3, 6, 12, 20, 30 dB) below the
+//                    converters' full scale: the peak since the panel last looked, falling 20 dB/s (kit::PeakMeter).
+//                    The analog input is the plugin's input, which meets the converter at full scale (no Input Level
+//                    knob); where the real meter taps the analog path, and how fast it falls, the manual does not say
 // Drawn but not driven (LEDs id -1, the rest artwork): the Input Level knob (item 1: the plugin's input meets the
-// converter at its full scale), the Headroom LEDs (item 2: their meter is a circuit of the panel, not the OS's), the
-// Meter Function key and LED (items 3-4), the 32k LED (no OS source found; it can light only with a 32 kHz digital
+// converter at its full scale), the 32k LED (no OS source found; it can light only with a 32 kHz digital
 // input, which the plugin has not), the MIDI In and Digital In LEDs (the plugin sends the unit no MIDI and no digital
 // input), the Tap key's LED (no OS command for it found) and the power switch (item 27).
 #pragma once
@@ -39,14 +45,20 @@ namespace dpproplug {
 enum DpproKey {
     KeySelect = 0, KeyFind = 1, KeyAlgoA = 2, KeyParamsA = 3, KeyModA = 4, KeyBypassA = 5, KeyTweak = 8, KeyTap = 9,
     KeyAlgoB = 10, KeyParamsB = 11, KeyModB = 12, KeyBypassB = 13, KeyPrevious = 16, KeyNext = 17, KeyCompare = 18,
-    KeyCancel = 19, KeySave = 20, KeySystem = 21, KeyRouting = 24, KeyEnter = 25, KeyKnobDown = 30, KeyKnobUp = 31
+    KeyCancel = 19, KeySave = 20, KeySystem = 21, KeyRouting = 24, KeyEnter = 25, KeyKnobDown = 30, KeyKnobUp = 31,
+    KeyMeterFunction = 40   // the panel's own: never reaches the OS
 };
 enum DpproLed {
     LedSelect = 0, LedFind = 1, LedAlgoA = 2, LedParamsA = 3, LedModA = 4, LedBypassA = 5, LedTweak = 6, LedRouting = 7,
     LedAlgoB = 8, LedParamsB = 9, LedModB = 10, LedBypassB = 11, LedEnter = 12, LedCompare = 13, LedSystem = 14,
-    Led44k = 18, Led48k = 19
+    Led44k = 18, Led48k = 19,
+    // after the OS's 32: the panel's own Headroom meter, each channel's six from the top (0 dB) down, and the Meter
+    // Function LED
+    LedHeadroomL = 32, LedHeadroomR = 38, LedMeterFunction = 44
 };
-constexpr int kLeds = 32, kDigits = 4, kLcd = 48;
+constexpr int kOsLeds = 32, kLeds = 45, kDigits = 4, kLcd = 48;
+// the Headroom LEDs' printed marks, top first, as levels re the converters' full scale
+constexpr float kHeadroomDb[6] = {0.0f, -3.0f, -6.0f, -12.0f, -20.0f, -30.0f};
 
 inline kit::PanelLayout dppro_layout() {
     using E = kit::PanelElement;
@@ -66,9 +78,11 @@ inline kit::PanelLayout dppro_layout() {
     L.pixel_w = kLcdDotsW;
     L.pixel_h = kLcdDotsH;
     L.notes = "Drawn from photographs of a unit. The display, the four digits and the key LEDs are what the OS sends "
-              "the panel, and the 48k LED is the OS's sample-rate LED. Drawn but not driven: the Input Level knob, the "
-              "Headroom meter and the Meter Function key (a circuit of the panel), the 32k, MIDI In, Digital In and Tap "
-              "LEDs, and the power switch. The maker's name and logo are left off.";
+              "the panel, and the 48k LED is the OS's sample-rate LED. The Headroom meter is the plugin's own (a circuit "
+              "of the panel on the unit): with Meter Function out (computer key h) it shows the input, its LED steady; "
+              "pushed in, the output, its LED blinking; 0 dB is the converters' full scale. Drawn but not driven: the "
+              "Input Level knob, the 32k, MIDI In, Digital In and Tap LEDs, and the power switch. The maker's name and "
+              "logo are left off.";
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
     auto text = [&](float x, float y, const char* s, uint32_t colour, float size, int just = E::Centre) {
         E e;
@@ -153,15 +167,15 @@ inline kit::PanelLayout dppro_layout() {
         text(cx, 40.6f, "(Stereo)", kGrey, 2.3f);
     }
 
-    // the Headroom meter (item 2): six LEDs a channel, dark (their meter is the panel's own circuit)
+    // the Headroom meter (item 2): six LEDs a channel (the panel's own circuit; the plugin drives them)
     text(65.0f, 6.0f, "Headroom", kGrey, 2.1f);
     {
         static const char* const kDb[6] = {"0", "3", "6", "12", "20", "30"};
         const float rows[6] = {10.7f, 15.9f, 21.2f, 26.4f, 31.7f, 37.0f};
         for (int k = 0; k < 6; k++) {
             const uint32_t c = k == 0 ? kRed : k < 3 ? kAmber : kGreen;
-            led(60.6f, rows[k], -1, c, 2.6f);
-            led(69.0f, rows[k], -1, c, 2.6f);
+            led(60.6f, rows[k], LedHeadroomL + k, c, 2.6f);
+            led(69.0f, rows[k], LedHeadroomR + k, c, 2.6f);
             text(64.9f, rows[k] + 0.1f, kDb[k], kNumeral, 1.7f);
         }
         text(61.5f, 42.4f, "L", kGrey, 2.3f), text(69.8f, 42.4f, "R", kGrey, 2.3f);
@@ -169,10 +183,14 @@ inline kit::PanelLayout dppro_layout() {
     }
 
     // Meter Function (items 3-4): a grey square key and its LED; the LED steady meters the analog input, blinking
-    // the digital output. Artwork, not driven
-    path(74.3f, 27.5f, 80.5f, 34.0f, round_rect(74.3f, 27.5f, 80.5f, 34.0f, 0.5f), 0xff8c8a86);
-    path(74.3f, 27.5f, 80.5f, 34.0f, round_rect(74.7f, 27.8f, 80.1f, 33.3f, 0.4f), 0xffc4c2bd);
-    led(77.5f, 37.3f, -1, kRed);
+    // the digital output
+    {
+        E e;
+        e.kind = E::Key, e.x = 74.3f, e.y = 27.5f, e.w = 6.2f, e.h = 6.5f, e.id = KeyMeterFunction, e.style = E::ColourSquare;
+        e.colour = 0xffc4c2bd, e.hotkey = "h";
+        add(e);
+    }
+    led(77.5f, 37.3f, LedMeterFunction, kRed);
     text(82.3f, 34.3f, "Meter", kGrey, 2.0f, E::Left), text(82.3f, 37.2f, "Function", kGrey, 2.0f, E::Left);
     path(77.3f, 41.1f, 79.3f, 43.5f, circle(78.3f, 42.3f, 0.95f), kGrey);
     text(80.0f, 42.3f, "Analog Input", kGrey, 2.2f, E::Left);

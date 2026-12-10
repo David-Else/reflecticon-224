@@ -59,8 +59,9 @@ the plugin.
   LEVEL byte lights the leading "0." (the photo agrees). The battery RAM (3917-39FF: the memories and
   the programs' stored power-up values; the boot clears only 3800-3916) is kept across program
   changes and with the session.
-- **Not modelled:** the analog LOW CUT / HIGH CUT filters (their keys only light), the HEADROOM meter,
-  the buzzer's sound, and the v.01 firmware.
+- **Not modelled:** the analog LOW CUT / HIGH CUT filters (their keys only light), the buzzer's sound, and
+  the v.01 firmware. The HEADROOM meter is lit by the plugin from the input (`dre2000_machine.cpp`), not
+  through the status byte, whose bits for it are not known.
 - **The panel drawing** is a vector drawing from two reference photos of a remote, kept locally (nothing
   of them is shipped): the positions across from one taken at an angle, rectified with the four
   corners of its key field; the height against the width from one taken nearly straight on (the keys

@@ -45,6 +45,7 @@
 #include "keyplan.hpp"
 #include "settings.hpp"
 #include "../../shared/core/mailbox.hpp"
+#include "../../shared/core/meter.hpp"
 #include "../../shared/core/midi.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
@@ -131,6 +132,8 @@ public:
     }
     void set_write_switch(bool enable) { write_enable_.store(enable, std::memory_order_relaxed); }
     void set_input_gain(float g) { in_gain_.store(g, std::memory_order_relaxed); }
+    // the INPUT LEVEL LEDs' signal: the input after INPUT LEVEL, as the ADC gets it (1.0 = its full scale, 10 Vpp)
+    const kit::PeakMeter& input_meter() const { return in_meter_; }
 
     void prepare(int host_rate, int max_block) { bridge_.setup(host_rate, max_block, kRateNum, kRateDen, kFilterHz, 1); }
     long latency() const { return bridge_.latency(); }
@@ -217,6 +220,7 @@ private:
         tick();
         if (in) {
             for (int i = 0; i < m; i++) inbuf_[i] = in[i] * gain;
+            in_meter_.note(inbuf_, m);
         } else {
             std::fill(inbuf_, inbuf_ + m, 0.0f);
         }
@@ -444,6 +448,7 @@ private:
     std::atomic<bool> write_enable_{false};
     std::atomic<float> in_gain_{1.0f};
     float inbuf_[kChunk] = {}, outbuf_[kChunk] = {};
+    kit::PeakMeter in_meter_;   // the INPUT LEVEL LEDs (input_meter)
     uint64_t t_ = 0;
 
     // driver state (the unit's thread)

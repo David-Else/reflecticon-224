@@ -365,6 +365,19 @@ int main(int argc, char** argv) {
         std::string ls;
         for (int i : lit) ls += std::to_string(i) + " ";
         check(ps.valid && ps.digits == want_digits && lit == want_lit, "power-up: displays 3.0 / 0.5 / 45 and the LEDs a photo of a lit remote shows (lit: " + ls + ")");
+        // HEADROOM (the plugin's meter of the input): 30, 20, 10 dB below the ADC's full scale and full scale
+        auto headroom = [&]() {
+            const auto s = h->panel();
+            std::string b;
+            for (int k = 0; k < 4; k++) b += s.leds.size() > size_t(LedHeadroom + k) && s.leds[size_t(LedHeadroom + k)] ? '1' : '0';
+            return b;
+        };
+        kit_test::run_sine(*h, 0.3, 0.178f);
+        check(headroom() == "1100", "a sine at -15 dB: HEADROOM 30 and 20 lit [" + headroom() + "]");
+        kit_test::run_sine(*h, 0.3, 0.56f);
+        check(headroom() == "1110", "-5 dB: 30, 20, 10 [" + headroom() + "]");
+        kit_test::run_sine(*h, 0.3, 1.2f);
+        check(headroom() == "1111", "over full scale: all four [" + headroom() + "]");
         // ECHO-1 on its key
         kit_test::press(*h, {0x44});
         bool got = kit_test::adopt(*h, p);

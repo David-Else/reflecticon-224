@@ -2,6 +2,7 @@
 #include "rmx16_panel.hpp"
 #include "../core/engine.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -179,9 +180,21 @@ public:
         // the TIL327 sign digits from E23: g = minus bar, b = vertical bar
         s.digits[7] = uint8_t((p.signs & 0x40 ? 0x40 : 0) | (p.signs & 0x20 ? 0x02 : 0));
         s.digits[9] = uint8_t((p.signs & 0x08 ? 0x40 : 0) | (p.signs & 0x04 ? 0x02 : 0));
-        s.leds.assign(11, 0);
+        s.leds.assign(NumLeds, 0);
         for (int i = 0; i < 10; i++) s.leds[size_t(i)] = (p.leds >> i & 1) ? 255 : 0;
-        s.leds[10] = p.powered ? 255 : 0;
+        s.leds[LedPower] = p.powered ? 255 : 0;
+        // the level LEDs: the sampler's range comparators (Engine::kRangeVolts), the peak since the last look
+        // falling 20 dB/s (kit::PeakMeter; on the unit a one-shot holds each about 30 ms)
+        const float db = engine_.input_meter().level_db();
+        for (int k = 0; k < 3; k++)
+            s.leds[size_t(LedLevel18 + k)] = p.powered && db >= 20.0f * float(std::log10(double(2 << k) * rmx16::Engine::kRangeVolts / 10.0)) ? 255 : 0;
+        // o/flo: lit while the DSP has clamped a result since the last look, and 150 ms after
+        const auto now = std::chrono::steady_clock::now();
+        if (const uint32_t o = engine_.overflows(); o != overflows_seen_) overflows_seen_ = o, overflow_at_ = now;
+        s.leds[LedOverflow] = p.powered && overflow_at_ != std::chrono::steady_clock::time_point{} &&
+                                      now - overflow_at_ < std::chrono::milliseconds(150)
+                                  ? 255
+                                  : 0;
         s.alpha.assign(p.name, 8);
         if (p.driver_key) s.held.push_back(p.driver_key);
         if (p.adopt_serial) {
@@ -233,7 +246,9 @@ private:
     int prog_ = 1;           // control thread: the program asked for, 1-17
     bool conv_on_ = true;
     float in_db_ = 0, out_db_ = 0;
-    mutable kit::FirmwareOffer offer_;   // control thread: what the keys set, offered to the host
+    mutable kit::FirmwareOffer offer_;
+    mutable uint32_t overflows_seen_ = 0;                        // control thread: the o/flo LED
+    mutable std::chrono::steady_clock::time_point overflow_at_{};   // control thread: what the keys set, offered to the host
 };
 
 std::unique_ptr<kit::Machine> boot(const kit::RomSet& roms, const std::string& state, std::string* err) {

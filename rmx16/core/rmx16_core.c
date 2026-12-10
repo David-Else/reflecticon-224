@@ -60,3 +60,4 @@ void rmxc_panel(const rmxc_t* m, rmxc_panel_t* out) {
 uint8_t* rmxc_battery(rmxc_t* m) { return m->m.ram6116; }
 
 const uint8_t* rmxc_ucode(const rmxc_t* m) { return &m->m.ucode[0][0]; }
+uint32_t rmxc_overflows(const rmxc_t* m) { return m->m.dsp.sat; }

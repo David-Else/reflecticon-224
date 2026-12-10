@@ -5,7 +5,9 @@
 //   3. an impulse through the host at 48 kHz in every program: the reverb is heard, at what level;
 //      a longer decay rings longer; a program change starts from silence;
 //   4. the kit's checks every machine runs (shared/tests/host_checks.hpp run_standard_checks);
-//   5. knob changes while audio runs take no allocation on the audio thread, and keep the tail.
+//   5. knob changes while audio runs take no allocation on the audio thread, and keep the tail;
+//   6. the front panel's keys, slider and display as the manual describes them;
+//   7. the meters, MONITOR and OVERFLOW against a sine.
 #define KIT_COUNT_ALLOCATIONS
 #include "../plugin/sp2016_machine.hpp"
 #include "../plugin/sp2016_panel.hpp"
@@ -310,6 +312,42 @@ int main(int argc, char** argv) {
         take();
         check(p.v[size_t(param("reverbClear"))].load() > 0.5f && shows() == "RESUME REVERB",
               "COMMAND, the slider and EXECUTE ready CLEAR REVERB; SOFT KEY does it: \"" + shows() + "\"");
+    }
+
+    std::printf("7. the meters, MONITOR and OVERFLOW\n");
+    {
+        using namespace sp2016plug;
+        kit_test::Params p(t.info);
+        p.v[size_t(param("output1"))].store(0.0f), p.v[size_t(param("output2"))].store(0.0f);   // the outputs silent
+        // no audio until the faders are in (render's noise would reach the outputs at the default level, and the
+        // meter would hold that), then silence while the step to 0 is ramped
+        kit::Host* hp = nullptr;
+        kit_test::render(t, roms, p, 48000, 0.0, [](int) { return 256; }, &hp);
+        std::unique_ptr<kit::Host> h(hp);
+        h->sync();
+        kit_test::run_audio(*h, 0.3);
+        auto bars = [&]() {
+            const auto st = h->panel();
+            std::string b;
+            for (int i = 0; i < NumMeterLeds; i++) b += st.leds[size_t(LedMeter1 + i)] ? '1' : '0';
+            b += ' ';
+            for (int i = 0; i < NumMeterLeds; i++) b += st.leds[size_t(LedMeter2 + i)] ? '1' : '0';
+            return b;
+        };
+        auto over = [&]() { return h->panel().leds[size_t(LedOverflow)] > 0; };
+        kit_test::run_sine(*h, 0.3, 0.316f);   // -10 dB: -48 to -12 lit, -9 not
+        check(bars() == "1111100000 1111100000" && !over(), "a sine at -10 dB: the inputs to the -12 dB segment, no OVERFLOW [" + bars() + "]");
+        kit_test::press(*h, {KeyMonitor});
+        kit_test::run_sine(*h, 0.3, 0.316f);
+        check(bars() == "0000000000 0000000000", "MONITOR: the meters show the outputs, faded out [" + bars() + "]");
+        kit_test::press(*h, {KeyMonitor});
+        kit_test::run_sine(*h, 0.3, 0.316f);
+        check(bars() == "1111100000 1111100000", "MONITOR again: back to the inputs [" + bars() + "]");
+        kit_test::run_sine(*h, 0.3, 1.2f);
+        check(bars() == "1111111111 1111111111" && over(), "over full scale: LIMIT and OVERFLOW lit [" + bars() + "]");
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));   // the meters fall 20 dB/s, OVERFLOW holds 150 ms
+        kit_test::run_sine(*h, 0.3, 0.316f);
+        check(bars() == "1111100000 1111100000" && !over(), "back to -10 dB: OVERFLOW out, the meters fallen [" + bars() + "]");
     }
 
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);

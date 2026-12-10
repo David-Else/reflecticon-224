@@ -8,8 +8,8 @@
 //   keys     rmxc_key codes: 1-10 = S1-S10 (pot, program, predelay, decay time, low, high, save,
 //            recall, nudge down, nudge up); 100 + 10*col + row = keypad
 //   LEDs     0-9 = the firmware's LED1-LED10 (LED10..LED3 = S1..S8's key LEDs, LED2 nudge down,
-//            LED1 nudge up); 10 = power. The four o/flo LEDs are analog (input level) and not
-//            modelled: drawn dark.
+//            LED1 nudge up); 10 = power; 11-13 the level LEDs green, yellow, red and 14 o/flo, which the
+//            firmware never sees (PanelLed): the sampler's range comparators and the DSP's clamping
 //   digits   0-12 = E39 E5 ... E15 E40 (7 and 9 are the TIL327 sign digits, from E23)
 //   alpha    0-7 = the two DL1414s
 //   inputs   0 DELAY pot ("pot", 0-255, read by the firmware), 3 power (0/1); the INPUT and
@@ -21,6 +21,9 @@
 namespace rmx16plug {
 
 enum PanelIn { InPot = 0, InInput = 1, InOutput = 2, InPower = 3 };
+// 0-9 the firmware's LED1-LED10, 10 power, then the level LEDs (green, yellow, red) and o/flo, which the
+// firmware never sees: the sampler's comparators and the DSP's overflow light them (rmx16_machine.cpp)
+enum PanelLed { LedPower = 10, LedLevel18 = 11, LedLevel12 = 12, LedLevel6 = 13, LedOverflow = 14, NumLeds = 15 };
 
 inline kit::PanelLayout rmx16_layout() {
     using E = kit::PanelElement;
@@ -31,7 +34,7 @@ inline kit::PanelLayout rmx16_layout() {
     L.ink = 0xffd6d6cf;
     L.legend_weight = 600;   // the panel's lettering: Futura at a demi weight, lower case, letter-spaced
     L.legend_tracking = 0.04f;
-    L.leds = 11;
+    L.leds = NumLeds;
     L.digits = 13;
     L.alpha = 8;
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
@@ -94,10 +97,11 @@ inline kit::PanelLayout rmx16_layout() {
     text(85.6f, 44.3f, "out", 3.25f);
     ppot(47.5f, 62.4f, 19.5f, "input");
     ppot(85.6f, 62.4f, 19.5f, "output");
-    led(66.4f, 51.6f, -1, 0xffff3020, 3.8f);
-    led(66.4f, 57.9f, -1, 0xffff3020, 3.8f);
-    led(66.4f, 65.2f, -1, 0xffffa020, 3.8f);
-    led(66.4f, 71.8f, -1, 0xff30d040, 3.8f);
+    // o/flo (processing overflow) under its legend, then the level LEDs red, yellow, green (manual p.10)
+    led(66.4f, 51.6f, LedOverflow, 0xffff3020, 3.8f);
+    led(66.4f, 57.9f, LedLevel6, 0xffff3020, 3.8f);
+    led(66.4f, 65.2f, LedLevel12, 0xffffa020, 3.8f);
+    led(66.4f, 71.8f, LedLevel18, 0xff30d040, 3.8f);
 
     // pot
     frame(102.4f, 2.6f, 132.6f, 78.8f);
@@ -201,7 +205,9 @@ inline kit::PanelLayout rmx16_layout() {
     L.inputs = {{InPot, "pot", 0, 255, 128}, {InPower, "power", 0, 1, 1}};
     L.notes = "Keys go straight to the firmware's keyboard scan (shift-click latches a key down for chords; "
               "computer keys: digits, . or * for *, Return or # for #, arrows nudge). The in/out pots are the "
-              "plugin's Input and Output; the o/flo LEDs are not modelled (drawn dark).";
+              "plugin's Input and Output. The level LEDs light from the sampler's range comparators (about 20, 14 "
+              "and 8 dB below the converter's clipping; the manual rounds them to 18, 12 and 6) and o/flo when the "
+              "processing clamps a result.";
     return L;
 }
 

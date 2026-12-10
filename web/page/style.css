@@ -61,6 +61,7 @@ footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 32px; }
   touch-action: none; user-select: none; -webkit-user-select: none; }
 .hwpanel .led .lens { fill: color-mix(in srgb, var(--c) calc(30% + var(--lv, 0) * 70%), #120806); }   /* unlit: the coloured lens, dim */
 .hwpanel .led.clear .lens { fill: color-mix(in srgb, var(--c) calc(var(--lv, 0) * 100%), #7c7c78); }   /* a clear lens: grey when unlit */
+.hwpanel .led.hidden:not(.on) { opacity: 0; }   /* a lamp behind the panel: unseen until lit */
 .hwpanel .led .glow { fill: var(--c); opacity: 0; }
 .hwpanel .led.on .glow { opacity: calc(var(--lv) * 0.35); filter: blur(0.6px); }
 .hwpanel .led .hi { fill: #fff; opacity: 0.18; }

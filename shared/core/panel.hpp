@@ -54,7 +54,8 @@ struct PanelElement {
                   // face, and the key draws only its press (and its legend, if `text`, in `colour`)
         Led,      // an indicator: `id` = index into PanelState::leds, `colour` = its lit colour.
                   // An LED the emulation does not drive has id -1 and is drawn dark.
-                  // `style` = LedStyle: round, or a bar filling w x h, or round in a clear lens.
+                  // `style` = LedStyle: round, or a bar filling w x h, or round in a clear lens, or
+                  // hidden behind the panel until lit.
                   // `colour2` non-zero: a two-colour LED, lit in `colour2` by leds[id + 1] (the
                   // brighter of the two shows)
         Digit,    // a 7-segment digit: `id` = index into PanelState::digits, `style` = DigitStyle,
@@ -91,7 +92,8 @@ struct PanelElement {
                         EncoderDimple = 2,   // a smooth dome with a finger dimple, no pointer (the DP Pro's Value knob)
                         EncoderSpun = 4,     // a spun-aluminium cap on a dark knurled skirt, no pointer (the DP/4's Data Entry)
                         EncoderFlat = 8 };   // a smooth flat cap (`colour`) on a ribbed skirt, no pointer (the DP/2's data entry)
-    enum LedStyle { LedRound = 0, LedBar = 1, LedClear = 2 };   // LedClear: round, its lens clear (grey when unlit)
+    enum LedStyle { LedRound = 0, LedBar = 1, LedClear = 2,   // LedClear: round, its lens clear (grey when unlit)
+                    LedHidden = 3 };   // LedHidden: a round lamp behind the panel, unseen until it lights (the SP2016's OVERFLOW)
     enum AlphaStyle { AlphaDots = 1 };   // bits
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
     enum DialStyle { DialTop = 0, Dial300 = 1,     // DialTop: 0 near 12 o'clock over 288 degrees (the AMS

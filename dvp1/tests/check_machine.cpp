@@ -5,7 +5,8 @@
 //      each took in audio;
 //   3. MIDI: a note makes the vocoder sound, its note-off lets it go;
 //   4. the battery RAM across a reboot (a written program survives; the session's edit buffer too);
-//   5. the kit's checks every machine runs (shared/tests/host_checks.hpp run_standard_checks).
+//   5. the INPUT LEVEL LEDs against a sine, before and after INPUT LEVEL;
+//   6. the kit's checks every machine runs (shared/tests/host_checks.hpp run_standard_checks).
 #define KIT_COUNT_ALLOCATIONS
 #include "../plugin/dvp1_machine.hpp"
 #include "../plugin/dvp1_panel.hpp"
@@ -51,6 +52,18 @@ double run(kit::Machine& m, double seconds, bool saw = false, std::vector<float>
     return n ? std::sqrt(sum / double(n)) : 0;
 }
 std::string readout(const kit::Machine& m, int i) { return m.readouts().param[size_t(i)]; }
+// seconds of a 1 kHz sine at `amp` into the machine, its phase carried on from the last call (a jump would ring in
+// the rate bridge's filter and read as a louder peak)
+void run_sine(kit::Machine& m, double seconds, float amp) {
+    const int B = 256;
+    std::vector<float> in(B), l(B), r(B);
+    static long at = 0;
+    for (long k = 0; k < long(seconds * 48000 / B); k++) {
+        for (auto& x : in) x = amp * float(std::sin(2.0 * 3.14159265358979 * 1000.0 * double(at++) / 48000.0));
+        const float* ins[1] = {in.data()};
+        m.process(ins, l.data(), r.data(), B);
+    }
+}
 bool busy(const kit::Machine& m) { return m.readouts().status.find("typing") != std::string::npos; }
 // Audio until the readouts stop saying "typing", at most `limit` seconds; returns the time taken.
 double settle(kit::Machine& m, double limit = 12.0) {
@@ -228,7 +241,37 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::printf("5. the kit's checks\n");
+    std::printf("5. the INPUT LEVEL LEDs\n");
+    {
+        // -10, 0, +3, +6 on the panel = 20, 10, 7 and 4 dB below the ADC's full scale, after INPUT LEVEL
+        auto lv = [&]() {
+            const auto st = m->panel();
+            std::string b;
+            for (int k = 0; k < 4; k++) b += st.leds.size() > size_t(dvp1plug::LedLevel + k) && st.leds[size_t(dvp1plug::LedLevel + k)] ? '1' : '0';
+            return b;
+        };
+        auto v = defaults();
+        m->set_params(v);
+        settle(*m);
+        m->panel();
+        run(*m, 0.3);
+        check(lv() == "0000", "silence: dark [" + lv() + "]");
+        v[size_t(index_of("input"))] = -12;
+        m->set_params(v);
+        run_sine(*m, 0.3, 0.53f);
+        check(lv() == "1000", "a sine at -5.5 dB with INPUT LEVEL at -12 dB: -10 lit [" + lv() + "]");
+        run(*m, 0.05);   // INPUT LEVEL acts after the rate bridge: let the louder sine out of it before the gain goes up
+        v[size_t(index_of("input"))] = 0;
+        m->set_params(v);
+        run_sine(*m, 0.3, 0.376f);
+        check(lv() == "1100", "-8.5 dB, INPUT LEVEL 0 dB: -10 and 0 [" + lv() + "]");
+        run_sine(*m, 0.3, 0.53f);
+        check(lv() == "1110", "-5.5 dB: -10, 0, +3 [" + lv() + "]");
+        run_sine(*m, 0.3, 0.79f);
+        check(lv() == "1111", "-2 dB: all four [" + lv() + "]");
+    }
+
+    std::printf("6. the kit's checks\n");
     {
         kit_test::Spec spec;
         spec.change_param = index_of("note1"), spec.change_to = 20, spec.settle_seconds = 1.0;   // +7

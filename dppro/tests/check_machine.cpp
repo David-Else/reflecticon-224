@@ -9,7 +9,8 @@
 //      Params page prints them), Set Tweak, the Tweak knob, a modulation slot and an LFO, each offered back after a
 //      load; no allocation on the audio thread meanwhile; each chip's Out Level at its bottom silences the effect (its DC
 //      hold aside);
-//   5. the hardware panel: Select, the Value knob and Enter recall an effect the host adopts, the LEDs and digits;
+//   5. the hardware panel: Select, the Value knob and Enter recall an effect the host adopts, the LEDs and digits; the
+//      Headroom meter on the input and, with Meter Function pushed in, on the output;
 //   6. a session: the RAM and the edits across a reboot (the OS's Wake Up set to Restart, its default), back on the
 //      main screen.
 //
@@ -19,11 +20,14 @@
 #include "../plugin/dppro_panel.hpp"
 #include "../../shared/tests/host_checks.hpp"
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <thread>
 
 namespace {
 
@@ -62,6 +66,22 @@ std::vector<float> run(kit::Machine& m, double seconds, float impulse = 0.0f) {
         m.process(ins, out.data() + at, out.data() + n + at, k);
     }
     return out;
+}
+// seconds of a 1 kHz sine at `amp` on both inputs, its phase carried on from the last call (a jump would ring in the
+// rate bridge's filter); returns each output channel's largest |sample|
+std::array<float, 2> run_sine(kit::Machine& m, double seconds, float amp) {
+    const int n = int(seconds * 48000), blk = 256;
+    static long phase = 0;
+    std::vector<float> in(static_cast<size_t>(blk)), l(static_cast<size_t>(blk)), r(static_cast<size_t>(blk));
+    std::array<float, 2> pk = {0.0f, 0.0f};
+    for (int at = 0; at < n; at += blk) {
+        const int k = std::min(blk, n - at);
+        for (int j = 0; j < k; j++) in[size_t(j)] = amp * float(std::sin(2.0 * 3.14159265358979 * 1000.0 * double(phase++) / 48000.0));
+        const float* ins[2] = {in.data(), in.data()};
+        m.process(ins, l.data(), r.data(), k);
+        for (int j = 0; j < k; j++) pk[0] = std::max(pk[0], std::fabs(l[size_t(j)])), pk[1] = std::max(pk[1], std::fabs(r[size_t(j)]));
+    }
+    return pk;
 }
 
 }  // namespace
@@ -352,6 +372,46 @@ int main(int argc, char** argv) {
         m->set_params(v);
         run(*m, 0.5);
         check(m->readouts().param[size_t(kEffect)] == "2001 MaJestiC HaLL", "adopted, nothing loaded over it [" + m->readouts().param[size_t(kEffect)] + "]");
+
+        // the Headroom meter (the panel's own): six LEDs a channel at 0, 3, 6, 12, 20 and 30 dB below full scale
+        auto headroom = [&](int led0) {
+            std::string b;
+            for (int k = 0; k < 6; k++) b += lit(led0 + k) ? '1' : '0';
+            return b;
+        };
+        auto expect = [](float peak) {
+            std::string b;
+            for (int k = 0; k < 6; k++) b += 20.0f * std::log10(std::max(peak, 1e-9f)) >= dpproplug::kHeadroomDb[k] ? '1' : '0';
+            return b;
+        };
+        m->panel();   // what the session so far fed it is shown and gone
+        const float amp = std::pow(10.0f, -4.5f / 20.0f);
+        std::array<float, 2> out_pk = run_sine(*m, 0.3, amp);
+        s = m->panel();
+        check(headroom(dpproplug::LedHeadroomL) == "001111" && headroom(dpproplug::LedHeadroomR) == "001111" && lit(dpproplug::LedMeterFunction),
+              "a sine at -4.5 dB: Headroom 6-30 lit, 0 and 3 dark, the Meter Function LED lit [" + headroom(dpproplug::LedHeadroomL) + " " +
+                  headroom(dpproplug::LedHeadroomR) + "]");
+        m->panel_key(dpproplug::KeyMeterFunction, true);
+        m->panel_key(dpproplug::KeyMeterFunction, false);
+        const auto pk2 = run_sine(*m, 0.3, amp);   // the output meter still shows the first run's peak, barely fallen
+        out_pk = {std::max(out_pk[0], pk2[0]), std::max(out_pk[1], pk2[1])};
+        s = m->panel();
+        const std::string want_l = expect(out_pk[0]), want_r = expect(out_pk[1]);
+        check(headroom(dpproplug::LedHeadroomL) == want_l && headroom(dpproplug::LedHeadroomR) == want_r,
+              "Meter Function in: the output's peaks " + std::to_string(20.0f * std::log10(std::max(out_pk[0], 1e-9f))) + " / " +
+                  std::to_string(20.0f * std::log10(std::max(out_pk[1], 1e-9f))) + " dB show [" + headroom(dpproplug::LedHeadroomL) + " " +
+                  headroom(dpproplug::LedHeadroomR) + ", want " + want_l + " " + want_r + "]");
+        int blinks = 0;
+        for (int k = 0; k < 8; k++) {
+            blinks += !m->panel().leds[size_t(dpproplug::LedMeterFunction)];
+            std::this_thread::sleep_for(std::chrono::milliseconds(70));
+        }
+        check(blinks > 0 && blinks < 8, "Meter Function in: its LED blinks (" + std::to_string(blinks) + " of 8 looks dark)");
+        m->panel_key(dpproplug::KeyMeterFunction, true);
+        m->panel_key(dpproplug::KeyMeterFunction, false);
+        run_sine(*m, 0.3, amp);
+        s = m->panel();
+        check(headroom(dpproplug::LedHeadroomL) == "001111", "Meter Function out again: the input [" + headroom(dpproplug::LedHeadroomL) + "]");
     }
 
     std::printf("6. a session: the RAM and the edits across a reboot\n");

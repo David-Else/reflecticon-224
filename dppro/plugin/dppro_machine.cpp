@@ -2,6 +2,7 @@
 #include "dppro_panel.hpp"
 #include "../core/engine.hpp"
 #include "../core/pages.hpp"
+#include "../../shared/core/meter.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -232,7 +233,13 @@ public:
     // boot-counter rule (Engine::state).
     std::string state() const override { return engine_.state(); }
 
-    void panel_key(int id, bool down) override { engine_.panel_key(id, down); }
+    void panel_key(int id, bool down) override {
+        if (id == KeyMeterFunction) {   // the panel's own latching switch: each push flips it, the OS never sees it
+            if (down) meter_output_.store(!meter_output_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            return;
+        }
+        engine_.panel_key(id, down);
+    }
     kit::PanelState panel() const override {
         kit::PanelState s;
         const Shown p = engine_.panel();
@@ -244,7 +251,15 @@ public:
                 500 < 250;
         const uint32_t lit = (p.led_on & ~p.led_blink) | (blink_on ? p.led_blink : 0u);
         s.leds.assign(kLeds, 0);
-        for (int i = 0; i < kLeds; i++) s.leds[size_t(i)] = (lit >> i & 1) ? 255 : 0;
+        for (int i = 0; i < kOsLeds; i++) s.leds[size_t(i)] = (lit >> i & 1) ? 255 : 0;
+        // the Headroom meter: every meter is read on every look, so the one Meter Function switches to shows its own
+        // recent level rather than a peak saved up while it was not shown
+        const bool output = meter_output_.load(std::memory_order_relaxed);
+        for (int c = 0; c < 2; c++) {
+            const float in_db = meter_in_[c].level_db(), out_db = meter_out_[c].level_db(), db = output ? out_db : in_db;
+            for (int k = 0; k < 6; k++) s.leds[size_t((c ? LedHeadroomR : LedHeadroomL) + k)] = db >= kHeadroomDb[k] ? 255 : 0;
+        }
+        s.leds[LedMeterFunction] = !output || blink_on ? 255 : 0;   // steady: the analog input; blinking: the digital output
         s.digits.assign(p.digits, p.digits + kDigits);
         s.alpha.resize(size_t(kLcd));
         for (int i = 0; i < kLcd; i++) s.alpha[size_t(i)] = lcd_char(p.lcd[i]);
@@ -259,6 +274,9 @@ public:
     }
 
     void process(const float* const* in, float* out_l, float* out_r, int n) override {
+        // the Headroom meter's input side first: in and out may alias
+        meter_in_[0].note(in[0], n);
+        meter_in_[1].note(in[1] ? in[1] : in[0], n);
         int free = 0;
         if (!owner_.compare_exchange_strong(free, 2, std::memory_order_acq_rel)) {   // the control side is loading
             std::fill(out_l, out_l + n, 0.0f);
@@ -268,6 +286,8 @@ public:
         audio_started_.store(true, std::memory_order_release);
         engine_.process(in, out_l, out_r, n);
         owner_.store(0, std::memory_order_release);
+        meter_out_[0].note(out_l, n);
+        meter_out_[1].note(out_r, n);
     }
 
 private:
@@ -680,6 +700,9 @@ private:
     Engine engine_;
     std::atomic<int> owner_{0};   // 0 free, 1 control (running the driver before audio), 2 audio
     std::atomic<bool> audio_started_{false};
+    // the panel's Headroom meter (dppro_panel.hpp): the input the converters get and the output they send, per channel
+    kit::PeakMeter meter_in_[2], meter_out_[2];
+    std::atomic<bool> meter_output_{false};   // Meter Function pushed in: the output (out, as after power-up: the input)
     bool with_state_ = false;
     std::unique_ptr<Pages> pages_;
     std::vector<std::string> effect_names_;
