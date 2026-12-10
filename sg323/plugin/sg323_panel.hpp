@@ -93,17 +93,25 @@ inline kit::PanelLayout sg323_layout() {
     text(31.3f, 28.2f, "STARGATE 323", 3.1f, E::Left);
     text(31.3f, 33.7f, "DIGITAL REVERBERATOR", 3.1f, E::Left);
 
-    // the display window: smoked glass with round ends, the red filters behind it
+    // The eight knobs' centres: one line, one pitch, from input to decay time where the unit has them. On
+    // the unit the red ones sit 1.0-1.5 mm lower and further apart (48 mm against 38 mm; their caps in
+    // three straight photos), but drawn flat that just looks like a mistake.
+    auto kx = [](int i) { return 47.8f + i * (342.3f - 47.8f) / 7; };
+    const float ky = 61.2f;
+
+    // the display window: smoked glass with round ends, the red filters behind it. The room, ms and sec
+    // displays stay centred over their knobs, as on the unit, each frame 3.3 mm from the next
     window(101.6f, 13.1f, 432.7f, 36.5f, 0xff141617, 1);
-    window(241.5f, 20.8f, 252.4f, 31.0f, 0xff2a0a0a, 0);
-    window(279.7f, 20.8f, 310.3f, 31.0f, 0xff2a0a0a, 0);
-    window(326.7f, 20.8f, 357.3f, 31.0f, 0xff2a0a0a, 0);
-    frame(225.7f, 18.4f, 269.9f, 33.0f, "room");
-    frame(273.2f, 18.4f, 316.9f, 33.0f, "ms");
-    frame(320.1f, 18.4f, 364.9f, 33.0f, "sec");
-    digit(246.9f, 0);
-    digit(284.7f, 1), digit(295.0f, 2), digit(305.3f, 3);
-    digit(331.7f, 4), digit(342.0f, 5), digit(352.3f, 6);
+    const float fw = (kx(1) - kx(0) - 3.3f) / 2;   // half a frame
+    window(kx(5) - 5.45f, 20.8f, kx(5) + 5.45f, 31.0f, 0xff2a0a0a, 0);
+    window(kx(6) - 15.3f, 20.8f, kx(6) + 15.3f, 31.0f, 0xff2a0a0a, 0);
+    window(kx(7) - 15.3f, 20.8f, kx(7) + 15.3f, 31.0f, 0xff2a0a0a, 0);
+    frame(kx(5) - fw, 18.4f, kx(5) + fw, 33.0f, "room");
+    frame(kx(6) - fw, 18.4f, kx(6) + fw, 33.0f, "ms");
+    frame(kx(7) - fw, 18.4f, kx(7) + fw, 33.0f, "sec");
+    digit(kx(5), 0);
+    digit(kx(6) - 10.3f, 1), digit(kx(6), 2), digit(kx(6) + 10.3f, 3);
+    digit(kx(7) - 10.3f, 4), digit(kx(7), 5), digit(kx(7) + 10.3f, 6);
 
     // level meter
     text(161.7f, 17.5f, "level", 2.5f);
@@ -135,39 +143,30 @@ inline kit::PanelLayout sg323_layout() {
         add(b);
     }
 
-    // knobs (blue: level, white: decay EQ) and the red rotary switches, at their shafts: the caps in the
-    // photo sit off the shafts (the camera's angle on tall knobs), so the x is where each knob's label
-    // and its 0/10 (min/max, -/+) pair centre, which agree to 0.4 mm (re-measured 2026-11-24). All eight are
+    // knobs (blue: level, white: decay EQ) and the red rotary switches, on the grid above. All eight are
     // one knob: their caps measure 15.5 mm across in the photo (the red ones too: the blue and white ones
-    // only look bigger there because the camera sees their sides), on a thin knurled rim
+    // only look bigger there because the camera sees their sides), on a thin knurled rim. Each name sits
+    // centred over its knob and each scale pair evenly either side (the photos' -/+ are wider apart than
+    // their 0/10 and min/max)
     const uint32_t blue = 0xff2f6fd8, white = 0xffe2e0d8, red = 0xffe8241c;
-    text(47.8f, 44.6f, "input");
-    pot(47.8f, 61.2f, 18.0f, "inputLevel", blue);
-    text(39.3f, 74.7f, "0", 2.2f), text(55.3f, 74.7f, "10", 2.2f);
-    text(86.3f, 44.6f, "LF decay");
-    pot(85.9f, 61.2f, 18.0f, "lfEq", white);
-    text(76.9f, 74.7f, "min", 2.2f), text(94.0f, 74.7f, "max", 2.2f);
-    text(124.2f, 44.6f, "HF decay");
-    pot(124.2f, 61.2f, 18.0f, "hfDecay", white);
-    text(115.8f, 74.7f, "min", 2.2f), text(132.2f, 74.7f, "max", 2.2f);
-    text(162.6f, 44.6f, "direct");
-    pot(162.6f, 61.2f, 18.0f, "directMix", blue);
-    text(154.1f, 74.7f, "0", 2.2f), text(170.9f, 74.7f, "10", 2.2f);
-    text(181.9f, 59.0f, "mix");
-    text(201.4f, 44.6f, "reverb");
-    pot(201.2f, 61.2f, 18.0f, "reverbMix", blue);
-    text(193.0f, 74.7f, "0", 2.2f), text(208.7f, 74.7f, "10", 2.2f);
-
-    text(246.3f, 44.6f, "room");
-    pot(246.5f, 63.4f, 18.0f, "room", red);
-    text(234.9f, 74.7f, "\xe2\x88\x92", 2.4f), text(258.3f, 74.7f, "+", 2.4f);
-    text(294.2f, 44.6f, "pre delay");
-    pot(294.0f, 63.4f, 18.0f, "predelay", red);
-    text(282.6f, 74.7f, "\xe2\x88\x92", 2.4f), text(305.3f, 74.7f, "+", 2.4f);
-    text(342.4f, 44.6f, "decay");
-    text(342.4f, 48.5f, "time");
-    pot(342.3f, 63.4f, 18.0f, "decay", red);
-    text(330.6f, 74.7f, "\xe2\x88\x92", 2.4f), text(354.2f, 74.7f, "+", 2.4f);
+    struct Knob { const char* name; const char* name2; const char* param; uint32_t cap; const char* lo; const char* hi; };
+    const char* minus = "\xe2\x88\x92";
+    const Knob knobs[8] = {
+        {"input", nullptr, "inputLevel", blue, "0", "10"},       {"LF decay", nullptr, "lfEq", white, "min", "max"},
+        {"HF decay", nullptr, "hfDecay", white, "min", "max"},   {"direct", nullptr, "directMix", blue, "0", "10"},
+        {"reverb", nullptr, "reverbMix", blue, "0", "10"},       {"room", nullptr, "room", red, minus, "+"},
+        {"pre delay", nullptr, "predelay", red, minus, "+"},     {"decay", "time", "decay", red, minus, "+"},
+    };
+    for (int i = 0; i < 8; i++) {
+        const Knob& k = knobs[i];
+        const bool sw = k.cap == red;
+        const float spread = sw ? 11.6f : 8.2f, size = sw ? 2.4f : 2.2f;
+        text(kx(i), 44.6f, k.name);
+        if (k.name2) text(kx(i), 48.5f, k.name2);
+        pot(kx(i), ky, 18.0f, k.param, k.cap);
+        text(kx(i) - spread, 74.7f, k.lo, size), text(kx(i) + spread, 74.7f, k.hi, size);
+    }
+    text((kx(3) + kx(4)) / 2, 59.0f, "mix");
 
     // the override keys and power
     text(376.3f, 44.6f, "input"), text(376.3f, 48.5f, "mute");

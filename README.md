@@ -52,7 +52,7 @@ The other machines:
 
 <img width="750" alt="Klark Teknik DN780" src="https://github.com/user-attachments/assets/23a9f53b-4052-4ea6-8cf2-a0a3f5a3bfde" />
 
-<img width="750" alt="Ursa Major StarGate 323" src="https://github.com/user-attachments/assets/3b129687-67f8-43c4-a677-a024d8d26383" />
+<img width="750" alt="Ursa Major StarGate 323" src="https://github.com/user-attachments/assets/3927fccf-d8ca-4546-b5b1-eb27a39d312d" />
 
 <img width="750" alt="Quantec QRS" src="https://github.com/user-attachments/assets/f16f7984-24f5-48e2-a9a4-863f0cf09108" />
 
