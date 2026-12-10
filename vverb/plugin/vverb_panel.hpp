@@ -144,6 +144,7 @@ inline kit::PanelLayout vverb_layout() {
         p.kind = E::Pixels;
         p.x = lx, p.y = ly, p.w = lw, p.h = lh;
         p.colour = 0xffc4e23c, p.style = int(0xff141a0c);
+        p.size = 0.92f;   // a graphic LCD's finer grid: its dots nearly touch
         add(p);
         static const char* col[4] = {"A", "B", "C", "D"};   // the four columns EDIT A-D turn
         for (int c = 0; c < 4; c++) text(lx + lw / 8 + float(c) * lw / 4, 39.8f, col[c], 1.3f, E::Centre, kLight);

@@ -1,5 +1,4 @@
 #include "kit_panel.hpp"
-#include "../core/lcd_font.hpp"
 #include <KitFonts.h>
 #include <cmath>
 #include <map>
@@ -922,16 +921,40 @@ void PanelView::paintPixels(juce::Graphics& g, const E& e) {
     g.fillRect(r);
     const int W = layout_.pixel_w, H = layout_.pixel_h;
     if (!state_.valid || W <= 0 || H <= 0 || state_.pixels.size() < size_t(W) * size_t(H)) return;
-    const float dx = r.getWidth() / float(W), dy = r.getHeight() / float(H);
-    g.setColour(argb(e.colour, 0xff1a2410));
+    // Every dot on its own, with a gap round it both ways, as on the glass (`size`: a dot's share of its pitch,
+    // 0 = 0.84). A dot brighter than the glass is a negative LCD's, the backlight shining through it: a glow spreads
+    // a little into the glass round it. A darker one is a positive LCD's: not quite opaque, with a faint shadow
+    // on the reflector behind it, below and to the right.
+    const auto dot = argb(e.colour, 0xff1a2410);
+    const bool lit = dot.getPerceivedBrightness() > glass.getPerceivedBrightness();
+    const float fill = e.size > 0 ? e.size : 0.84f;
+    const float dx = r.getWidth() / float(W), dy = r.getHeight() / float(H), w = dx * fill, h = dy * fill;
+    const float ox = r.getX() + dx * (1.0f - fill) / 2, oy = r.getY() + dy * (1.0f - fill) / 2;
+    juce::RectangleList<float> dots, near, far;
     for (int y = 0; y < H; y++)
-        for (int x = 0; x < W;) {   // runs of dark dots, each a little smaller than its cell
-            if (!state_.pixels[size_t(y) * size_t(W) + size_t(x)]) { x++; continue; }
-            int x1 = x;
-            while (x1 < W && state_.pixels[size_t(y) * size_t(W) + size_t(x1)]) x1++;
-            g.fillRect(r.getX() + float(x) * dx + dx * 0.06f, r.getY() + float(y) * dy + dy * 0.06f, float(x1 - x) * dx - dx * 0.12f, dy * 0.88f);
-            x = x1;
+        for (int x = 0; x < W; x++) {
+            if (!state_.pixels[size_t(y) * size_t(W) + size_t(x)]) continue;
+            const juce::Rectangle<float> d(ox + float(x) * dx, oy + float(y) * dy, w, h);
+            dots.addWithoutMerging(d);
+            if (lit) {
+                near.addWithoutMerging(d.expanded(dx * 0.3f, dy * 0.3f));
+                far.addWithoutMerging(d.expanded(dx * 0.8f, dy * 0.8f));
+            } else {
+                near.addWithoutMerging(d.translated(dx * 0.2f, dy * 0.2f));
+            }
         }
+    if (lit) {
+        g.setColour(dot.withAlpha(0.09f));
+        g.fillRectList(far);
+        g.setColour(dot.withAlpha(0.16f));
+        g.fillRectList(near);
+        g.setColour(dot);
+    } else {
+        g.setColour(juce::Colours::black.withAlpha(0.14f));
+        g.fillRectList(near);
+        g.setColour(dot.withAlpha(0.9f));
+    }
+    g.fillRectList(dots);
 }
 
 void PanelView::paintLed(juce::Graphics& g, const E& e, uint8_t level) {
@@ -1040,23 +1063,6 @@ void PanelView::paintAlpha(juce::Graphics& g, const E& e) {
     const auto col = argb(e.colour, 0xffff2a1a);
     const int n = std::max(1, e.count);
     const float cw = r.getWidth() / float(n);
-    if (e.style & E::AlphaLcd) {   // a character LCD: 5 x 8 dot cells (the 8th row the cursor's), 5.9 dot pitches a cell
-        const float px = cw / 5.9f, py = r.getHeight() / 8.0f;
-        const float dw = px * 0.96f, dh = py * 0.96f;   // the dots nearly touch (the DP/2 photo)
-        for (int i = 0; i < n; i++) {
-            const size_t at = size_t(std::max(0, e.id) + i);
-            const uint8_t code = state_.valid && at < state_.alpha.size() ? uint8_t(state_.alpha[at]) : uint8_t(' ');
-            const uint8_t* rows = lcd_glyph(code);
-            const float x0 = r.getX() + cw * float(i) + (cw - 5.0f * px) * 0.5f;
-            for (int y = 0; y < 8; y++)
-                for (int x = 0; x < 5; x++) {
-                    const bool on = y < 7 ? (rows[y] >> (4 - x) & 1) != 0 : code == 0xFF;
-                    g.setColour(on ? col : col.withAlpha(0.06f));   // the unlit dots show faintly on the glass
-                    g.fillRect(x0 + float(x) * px, r.getY() + float(y) * py, dw, dh);
-                }
-        }
-        return;
-    }
     const bool dots = (e.style & E::AlphaDots) != 0;   // a '.' after a character lights its cell's decimal point
     size_t at = size_t(std::max(0, e.id));
     for (int i = 0; i < n; i++) {

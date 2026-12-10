@@ -59,7 +59,8 @@ impulse peaks 93, 100 and 184 samples late at 44.1, 48 and 96 kHz, the rate brid
   site). The ESP2 core is written from its Part I, and names it in its header; no other ESP2 emulator was
   found to compare with.
 - **The LCD's character set**: the hardware panel draws the display's characters as 5 x 7 dots after the A00
-  table in Hitachi's HD44780U datasheet (`plugin/dppro_lcd.hpp`, drawn by hand as dot art; no character ROM is read).
+  table in Hitachi's HD44780U datasheet (`shared/core/hd44780.hpp`, drawn by hand as dot art; no character ROM is read;
+  the DP/4 and DP/2 draw their LCDs from it too).
 - **The MC68340** modules (`sim40.hpp`) are written from the chip's register layout. MAME's 68340 files (BSD-3,
   David Haywood, Joakim Larsson Edstrom) were read as a cross-check of offsets and bit names; no code was copied.
 - **The firmware images** the hashes name are the DP Pro 1.10 EPROM dumps published on DBWBP's synth EPROM page

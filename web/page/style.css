@@ -68,8 +68,6 @@ footer { max-width: 760px; margin: 0 auto; padding: 8px 16px 32px; }
 .hwpanel .digit path { stroke: none; }
 .hwpanel .alpha line { fill: none; }
 .hwpanel .digit path.on, .hwpanel .alpha line.on { opacity: 1; filter: drop-shadow(0 0 0.5px var(--c)); }
-.hwpanel .lcd rect { fill: var(--c); opacity: 0.06; }   /* a character LCD's dots: unlit ones show faintly */
-.hwpanel .lcd rect.on { opacity: 1; }
 .hwpanel .key { cursor: pointer; }
 .hwpanel .key .shadow { fill: #000; opacity: 0.6; }
 .hwpanel .key .body { transition: transform 40ms; }

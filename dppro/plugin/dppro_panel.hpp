@@ -203,13 +203,14 @@ inline kit::PanelLayout dppro_layout() {
     led(99.6f, 34.3f, -1, kRed), text(101.9f, 34.3f, "MIDI In", kOrange, 2.4f, E::Left);
     led(122.3f, 34.1f, -1, kRed), text(124.6f, 34.1f, "Digital In", kOrange, 2.4f, E::Left);
 
-    // the main display (item 9): the 2 x 24 LCD, yellow dots on green glass in a black bezel
+    // the main display (item 9): the 2 x 24 LCD, a negative one: yellow dots lit through olive glass, in a black bezel
+    // (the colours sampled from a photograph: the glass #657029 to #6e7a2a, the characters #ebeb69)
     path(149.5f, 9.5f, 261.5f, 37.5f, round_rect(149.5f, 9.5f, 261.5f, 37.5f, 1.2f), 0xff38363a);
     path(150.0f, 10.0f, 261.0f, 37.0f, round_rect(150.0f, 10.0f, 261.0f, 37.0f, 1.0f), 0xff0c0b0d);
     {
         E p;
         p.kind = E::Pixels, p.x = 159.5f, p.y = 15.0f, p.w = kLcdPitchX * float(kLcdDotsW), p.h = kLcdPitchY * float(kLcdDotsH);
-        p.colour = 0xfff2ff5a, p.style = int(0xff5a8c12);
+        p.colour = 0xffefed6a, p.style = int(0xff66712a);
         add(p);
     }
     text(210.3f, 41.2f, "professional 24 bit effects processor", kGrey, 2.8f);

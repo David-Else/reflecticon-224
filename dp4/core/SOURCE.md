@@ -76,6 +76,15 @@ preset from the host).
   Troubleshooting Guide, 1993, Figure 10), so nothing but the panel link could light them. They are not drawn.
 - The Signal/Peak LEDs are not the OS's: the gate array lights them (below).
 
+**The LCD (2026-12-10).** The hardware panel draws the 2 x 16 LCD as dots (`plugin/dp4_panel.hpp`, `kLcdGlass`): the
+module's ROM characters as code A00, after the table in Hitachi's HD44780U datasheet (`shared/core/hd44780.hpp`;
+no character ROM is read), the OS's own glyphs as its `$93` downloads define them (`$0D` the feedback arrow, a
+right arrow over a left one, and `$0E` a block; bitmaps `$CE97`/`$CE9F`), and the controller's underline cursor
+while `<86 02>` has it on (name editing). That `$86`'s bit 1 is the cursor is a guess from the HD44780's
+display-control bits (`core/panel.h`). The module is a negative one, its characters lit through dark glass, in five
+of six photographs of powered units; the sixth, dark characters on bright glass, may be a replacement. The colours
+are sampled from them. The panel still reports the text (`PanelState::alpha`) for the checks and readouts.
+
 **The Signal/Peak LEDs (round 11).** Three per input, from the converter's codes, through the DP/4+ schematics:
 - Digital board 401024201 Rev C, sheet 3: the gate array (U45) has three outputs per channel, CHn_30DB,
   CHn_12DB and CHn_6DB (pins 76, 37, 49 / 75, 50, 60 / 74, 72, 77 / 73, 86, 1 for channels 1-4).

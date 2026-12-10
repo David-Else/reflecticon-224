@@ -34,10 +34,13 @@
 //            codes as the gate array tests them (Engine::take_level_leds): its outputs, not the OS's. The
 //            face shows each input's green as "signal" and red as "peak"
 //   digits   0 left, 1 right: the number of the configuration or preset shown
-//   alpha    the 2 x 16 LCD, line 1 then line 2
+//   alpha    the 2 x 16 LCD, line 1 then line 2 (as text, for checks and the readouts)
+//   pixels   the same LCD as dots (kLcdGlass): the module's A00 characters, the OS's own glyphs ($0D, the
+//            feedback arrow; $0E, a block) and its underline cursor, as the hardware panel draws them
 //   pots     the input and output knobs, each its own channel's level: "input1".."input4" (before converters
 //            1-4) over "output1".."output4" (after DACs 1-4)
 #pragma once
+#include "../../shared/core/hd44780.hpp"
 #include "../../shared/core/panel.hpp"
 #include <algorithm>
 #include <cmath>
@@ -51,6 +54,10 @@ enum Dp4Key {
     KeyRight = 11, KeyLeft = 12, KeySelect = 13, KeyKnobDown = 20, KeyKnobUp = 21
 };
 constexpr int kOsLeds = 32, kLevelLeds = 12, kLeds = kOsLeds + kLevelLeds, kDigits = 2, kLcd = 32;
+// The LCD's glass in dot pitches: 16 cells of 5 x 8 dots, a dot's pitch between them, the lines 9 dot rows apart, two
+// dots of margin; over the 58.2 x 13.2 mm glass that is a 0.59 x 0.66 mm pitch, characters 3.5 mm apart and lines
+// 5.9 mm apart, as in the photographs.
+constexpr kit::hd44780::Glass kLcdGlass{16, 2, 2, 2, 9, 99, 20};
 enum Dp4Led {
     LedConfig = 0, LedSelD = 1, LedSelC = 2, LedSelB = 3, LedSelA = 4, LedSystem = 5, LedEdit = 6, LedBypD = 9,
     LedBypC = 10, LedBypB = 11, LedBypA = 12, LedSelect = 13,
@@ -71,6 +78,8 @@ inline kit::PanelLayout dp4_layout() {
     L.leds = kLeds;
     L.digits = kDigits;
     L.alpha = kLcd;
+    L.pixel_w = kLcdGlass.w;
+    L.pixel_h = kLcdGlass.h;
     L.notes = "Drawn from photographs of a classic DP/4. Each level knob is its own channel's: inputs 1-4 on the top "
               "row, outputs 1-4 below. The panel's own controller is not emulated; the display, digits and key LEDs "
               "are what the OS sends it; the signal and peak LEDs light from the converters' levels, as the gate "
@@ -196,7 +205,7 @@ inline kit::PanelLayout dp4_layout() {
     text(229.1f, 11.4f, "parallel effects processor", kWhite, 4.4f, E::Left), L.elements.back().font = kit::lettering(kit::Grotesque, 700);   // bold on the unit
 
     // the display window: the two red digits (the configuration or preset number; the right one's point is MIDI)
-    // and the 2 x 16 LCD, lit: bright characters on olive glass
+    // and the 2 x 16 LCD, a negative one: yellow-green characters lit through dark olive glass
     path(193.6f, 19.0f, 305.5f, 44.9f, round_rect(193.6f, 19.0f, 305.5f, 44.9f, 0.5f), 0xff0a0a0b);
     path(193.8f, 19.0f, 305.3f, 19.45f, rect(193.8f, 19.0f, 305.3f, 19.45f), 0xff6c6c6e);   // its top edge catches the light
     {
@@ -212,14 +221,14 @@ inline kit::PanelLayout dp4_layout() {
     }
     {
         E w;
-        w.kind = E::Window, w.x = 242.3f, w.y = 25.8f, w.w = 58.2f, w.h = 13.2f, w.colour = 0xff828f04;
+        // the colours sampled from photographs of five powered units (the glass #353c03 in the best-lit one, the
+        // characters #59d234 to #e5db85 with the cameras' white balance)
+        constexpr uint32_t kGlass = 0xff3d4612, kLit = 0xffe6ec64;
+        w.kind = E::Window, w.x = 242.3f, w.y = 25.8f, w.w = 58.2f, w.h = 13.2f, w.colour = kGlass;
         add(w);
-        for (int line = 0; line < 2; line++) {
-            E a;
-            a.kind = E::Alpha, a.x = 243.6f, a.y = 27.0f + 6.0f * float(line), a.w = 55.6f, a.h = 4.9f, a.style = E::AlphaLcd;
-            a.id = 16 * line, a.count = 16, a.colour = 0xffdbf03d;
-            add(a);
-        }
+        E p;
+        p.kind = E::Pixels, p.x = w.x, p.y = w.y, p.w = w.w, p.h = w.h, p.colour = kLit, p.style = int(kGlass);
+        add(p);
     }
     path(222.1f, 46.5f, 227.7f, 48.7f, rect(222.1f, 46.5f, 222.45f, 48.7f) + rect(222.1f, 48.35f, 227.7f, 48.7f), kWhite);
     text(228.6f, 48.5f, "MIDI", kWhite, 1.8f, E::Left);

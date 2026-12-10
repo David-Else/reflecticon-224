@@ -62,9 +62,7 @@ struct PanelElement {
         Alpha,    // alphanumeric characters: `id` = first index into PanelState::alpha, `count` chars.
                   // `style` AlphaDots: each cell has a decimal point, lit by a '.' after its character (the '.'
                   // takes no cell; PanelLayout::alpha then counts the string's room, dots included).
-                  // `style` AlphaLcd: a character LCD's 5 x 8 dot cells, the string's bytes as the
-                  // controller's codes (HD44780 style: ASCII with upper and lower case, 0x5C a yen sign,
-                  // 0x7E / 0x7F arrows, 0xDF a degree sign, 0xFF a full cell); else 14 segments, upper case
+                  // 14 segments, upper case. (A character LCD is a Pixels element: shared/core/hd44780.hpp.)
         Pot,      // a knob: `param` (host parameter) or `id` (PanelInput), `text` = dial numerals, or
                   // "low|high" for a label at each end, `size` = their cap height (0 = 2.2 mm), `style` =
                   // DialStyle (with PotStyle bits), `colour` = a coloured cap on a black knurled skirt (0 = the chrome knob)
@@ -77,9 +75,11 @@ struct PanelElement {
         Fader,    // a slide pot: `param` (host parameter) or `id` (PanelInput); vertical when h > w (top = max),
                   // else horizontal (right = max). x/y/w/h = the cap's whole travel; the cap is the short side
                   // by 0.75 of it. Printed scales are separate elements (Path, Text)
-        Pixels,   // a dot-matrix display (a graphic LCD) showing PanelState::pixels, PanelLayout::pixel_w x
-                  // pixel_h dots over x/y/w/h: `colour` = a dark dot, `style` = the backlit glass's colour
-                  // (ARGB as a number; 0 = a green backlight)
+        Pixels,   // a dot-matrix display (an LCD) showing PanelState::pixels, PanelLayout::pixel_w x pixel_h
+                  // dots over x/y/w/h: `colour` = a set dot (darker than the glass: a positive LCD's dark dot;
+                  // brighter: a negative LCD's lit one, with a glow), `style` = the backlit glass's colour (ARGB
+                  // as a number; 0 = a green backlight), `size` = a dot's share of its pitch (0 = 0.84). A
+                  // character LCD's dots come from core/hd44780.hpp
         Encoder,  // an endless knob in detents: one detent counter-clockwise is a press of key `id`, one
                   // clockwise a press of `id` + 1 (Machine::panel_key); `style` EncoderPush = it can be pushed, and
                   // pushing it is key `id` + 2 (EncoderStyle bits). `colour` = a coloured cap (0 = black), `text` = its legend
@@ -92,7 +92,7 @@ struct PanelElement {
                         EncoderSpun = 4,     // a spun-aluminium cap on a dark knurled skirt, no pointer (the DP/4's Data Entry)
                         EncoderFlat = 8 };   // a smooth flat cap (`colour`) on a ribbed skirt, no pointer (the DP/2's data entry)
     enum LedStyle { LedRound = 0, LedBar = 1, LedClear = 2 };   // LedClear: round, its lens clear (grey when unlit)
-    enum AlphaStyle { AlphaDots = 1, AlphaLcd = 2 };   // bits
+    enum AlphaStyle { AlphaDots = 1 };   // bits
     enum DigitStyle { Seven = 0, Sign = 1 };   // Sign: a TIL327-style +/- digit (g = minus, b = vertical)
     enum DialStyle { DialTop = 0, Dial300 = 1,     // DialTop: 0 near 12 o'clock over 288 degrees (the AMS
                      DialMask = 3 };               // knobs); Dial300: the usual pot, 7 to 5 o'clock
@@ -145,7 +145,7 @@ struct PanelState {
     std::vector<uint8_t> digits;      // per digit: bit 0 a .. bit 6 g, bit 7 dp (1 = lit)
     std::vector<uint8_t> leds;        // per LED: 0 dark .. 255 fully lit
     std::string alpha;                // alphanumeric display text
-    std::vector<uint8_t> pixels;      // a Pixels display, row by row from the top-left: 0 clear, 1 dark
+    std::vector<uint8_t> pixels;      // a Pixels display, row by row from the top-left: 0 clear, 1 set
     std::vector<int> held;            // keys the machine's own driver (easy mode) is holding now
     std::vector<int> locked;          // keys drawn locked in: a push-on / push-off button that is on, or the
                                       // pressed one of an interlocked row (the machine knows which)

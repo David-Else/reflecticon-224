@@ -150,6 +150,9 @@ struct Shown {
     bool loading = false, setting = false;
     bool sysex_off = false;            // the OS takes no SysEx ($5B33 = 0, a MIDI setting on its SYS pages)
     char lcd[32] = {};
+    uint8_t lcd_raw[32] = {};          // the codes behind lcd (user glyphs $00-$0F as codes, Panel::raw)
+    uint8_t glyph[16][8] = {};       // the 5 x 8 glyphs the OS defined ($93, Panel::glyph)
+    int cursor = -1;                 // the LCD's underline cursor's cell while the OS has it on ($86), else -1
     uint32_t led_on = 0, led_blink = 0;
     int number = -1, list = 0;         // $5B20, $5B25
     int loaded = -1;                   // the 2U preset the units run (unit A's struct), or -1 (a configuration's)
@@ -926,6 +929,9 @@ private:
         }
         p.refused = refused_;
         std::memcpy(p.lcd, m_->panel.lcd, 32);
+        std::memcpy(p.lcd_raw, m_->panel.raw, 32);
+        std::memcpy(p.glyph, m_->panel.glyph, sizeof p.glyph);
+        p.cursor = (m_->panel.cursor_mode & 2) ? m_->panel.cursor : -1;
         p.led_on = m_->panel.led_on;
         p.led_blink = m_->panel.led_blink;
         p.number = m_->peek(0x5B20);

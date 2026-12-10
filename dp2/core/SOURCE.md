@@ -174,6 +174,13 @@ it is 4 or more, else $2FC3 + the top 12 bits). The plugin does the same lookup 
 publishes it and has the page drawer draw the page with that value, so the row shows the OS's own text
 ("-42dB" .. "0dB", line 1 only: the bar is line 2). From the 1.02 code and a traced page draw on program 26.
 
+**The LCD (2026-12-10, `plugin/dp2_panel.hpp`, `kLcdGlass`).** The hardware panel draws the 2 x 16 LCD as dots: the
+module's ROM characters as code A00, after the table in Hitachi's HD44780U datasheet (`shared/core/hd44780.hpp`;
+no character ROM is read), the OS's own glyphs as its `$93` downloads define them, and the controller's underline
+cursor while `$86` has it on (bit 1, a guess from the HD44780's display-control bits). Dark characters on
+yellow-green glass, colours and line pitch (10 dot rows) from a photograph of a powered unit. The panel still
+reports the text (`PanelState::alpha`) for the checks and readouts.
+
 **The inputs' signal and peak LEDs (`plugin/dp2_panel.hpp`, `kSignalDb`, `kPeakDb`).** Not the OS's: with a
 1 kHz sine at -40 to +6 dB below full scale on either input the 1.02 OS changes none of the LEDs it sends
 (private project, round 11). There is no DP/2 schematic, so the DP/4+ one stands in for it, as it already

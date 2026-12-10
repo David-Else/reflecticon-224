@@ -47,9 +47,12 @@
 //            since the panel was last drawn (Engine::take_input_peak()), which stands in for the stretching;
 //            with no audio in between (the machine stopped) they keep their state.
 //   digits   0 left, 1 right: the number of the preset or configuration shown
-//   alpha    the 2 x 16 LCD, line 1 then line 2
+//   alpha    the 2 x 16 LCD, line 1 then line 2 (as text, for checks and the readouts)
+//   pixels   the same LCD as dots (kLcdGlass): the module's A00 characters, the OS's own glyphs and its
+//            underline cursor, as the hardware panel draws them
 //   pots     outputs, input 1, input 2: the host parameters "output", "input1", "input2"
 #pragma once
+#include "../../shared/core/hd44780.hpp"
 #include "../../shared/core/panel.hpp"
 #include <cmath>
 #include <cstdio>
@@ -64,6 +67,9 @@ enum Dp2Key {
     Footswitch1L = 14, Footswitch1R = 6, Footswitch2L = 15, Footswitch2R = 7
 };
 constexpr int kOsLeds = 32, kLeds = 36, kDigits = 2, kLcd = 32;
+// The LCD's glass in dot pitches: 16 cells of 5 x 8 dots, a dot's pitch between them, the lines 10 dot rows apart
+// (as in the photograph), two dots of margin; over the 58.7 x 14.5 mm glass that is a 0.59 x 0.69 mm pitch.
+constexpr kit::hd44780::Glass kLcdGlass{16, 2, 2, 2, 10, 99, 21};
 enum Dp2Led {
     LedEdit = 1, LedSelect = 2, LedConfig = 3, LedSystem = 4, LedUnitB = 6, LedUnitA = 7, LedTwoSrc = 10, LedOneSrc = 11,
     LedBypassB = 14, LedBypassA = 15,
@@ -88,6 +94,8 @@ inline kit::PanelLayout dp2_layout() {
     L.leds = kLeds;
     L.digits = kDigits;
     L.alpha = kLcd;
+    L.pixel_w = kLcdGlass.w;
+    L.pixel_h = kLcdGlass.h;
     L.notes = "Drawn from photographs of a unit. The panel's own controller is not emulated; the display, digits and "
               "LEDs are what the OS sends it. The inputs' signal and peak LEDs light at 30 and 6 dB below the "
               "converter's full scale (the DP/4+ board's level lines, assumed). Drawn but not driven: the power "
@@ -245,14 +253,13 @@ inline kit::PanelLayout dp2_layout() {
     }
     {
         E w;
-        w.kind = E::Window, w.x = 211.0f, w.y = 16.0f, w.w = 58.7f, w.h = 14.5f, w.colour = 0xffa8c414;
+        // the colours sampled from a photograph of a powered unit (the glass #8bd441 to #92dc43)
+        constexpr uint32_t kGlass = 0xff93d845, kDot = 0xff1c3610;
+        w.kind = E::Window, w.x = 211.0f, w.y = 16.0f, w.w = 58.7f, w.h = 14.5f, w.colour = kGlass;
         add(w);
-        for (int line = 0; line < 2; line++) {
-            E a;
-            a.kind = E::Alpha, a.x = 212.4f, a.y = 17.4f + 6.7f * float(line), a.w = 55.9f, a.h = 5.0f, a.style = E::AlphaLcd;
-            a.id = 16 * line, a.count = 16, a.colour = 0xff1c240a;
-            add(a);
-        }
+        E p;
+        p.kind = E::Pixels, p.x = w.x, p.y = w.y, p.w = w.w, p.h = w.h, p.colour = kDot, p.style = int(kGlass);
+        add(p);
     }
     text(173.1f, 39.3f, "MIDI", 2.3f);
     path(177.1f, 37.8f, 179.9f, 39.8f, rect(177.1f, 39.8f - kLine, 179.9f, 39.8f) + rect(179.9f - kLine, 37.8f, 179.9f, 39.8f), kWhite);

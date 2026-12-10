@@ -385,6 +385,8 @@ public:
             s.digits[size_t(d)] = g;
         }
         s.alpha.assign(p.lcd, size_t(kLcd));
+        s.pixels.resize(kLcdGlass.dots());   // the glass as the hardware panel draws it, the OS's own glyphs included
+        kit::hd44780::draw(kLcdGlass, p.lcd_raw, p.glyph, p.cursor, s.pixels.data());
         if (p.adopt_serial) {
             const float nan = std::nanf("");
             s.adopt.assign(NumParams, nan);

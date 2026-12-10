@@ -148,6 +148,9 @@ struct Loaded {
 struct Shown {
     bool valid = false, stopped = false, busy = false;
     char lcd[32] = {};
+    uint8_t lcd_raw[32] = {};             // the codes behind lcd (the OS's glyphs $0D/$0E as codes, Panel::raw)
+    uint8_t glyph[16][8] = {};          // the 5 x 8 glyphs the OS defined ($93, Panel::glyph)
+    int cursor = -1;                    // the LCD's underline cursor's cell while the OS has it on ($86), else -1
     uint32_t led_on = 0, led_blink = 0;
     int number = -1;                    // the number on the digits ($49A5): the configuration, or the preset last loaded
     int config = -1;                    // the configuration loaded, as far as the driver knows (-1 not yet)
@@ -834,6 +837,9 @@ private:
         p.stopped = m_->cpu_stopped();
         p.busy = !loads_idle();
         std::memcpy(p.lcd, m_->panel().lcd, 32);
+        std::memcpy(p.lcd_raw, m_->panel().raw, 32);
+        std::memcpy(p.glyph, m_->panel().glyph, sizeof p.glyph);
+        p.cursor = (m_->panel().cursor_mode & 2) ? m_->panel().cursor : -1;
         p.led_on = m_->panel().led_on;
         p.led_blink = m_->panel().led_blink;
         p.number = m_->ram_at(kNumberAddr - 0x4000);
